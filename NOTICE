@@ -1,0 +1,10 @@
+NoFly Agent (@nofly/agent)
+Copyright 2026 NoFly
+
+This product includes software developed at NoFly.
+
+Licensed under the Apache License, Version 2.0. See the LICENSE file for the
+full terms.
+
+The detection rules, signatures, and analyzers in this package are intended for
+authorized security use - scanning your own AI artifacts, code, and machines.
