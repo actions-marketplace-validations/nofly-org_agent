@@ -145,6 +145,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   proxy in both directions.
 
 ### Agent installs
+- **The Dev Container Feature can now be published.** A new workflow
+  (`.github/workflows/devcontainer-feature.yml`) pushes it to
+  `ghcr.io/nofly-org/agent/nofly`, and the README uses that lowercase name
+  (OCI image names must be lowercase).
 - **Nothing writes through a link out of the project.** A project install,
   `rules --write`, `new`, `pr --init`, `baseline`, `mcp add` and `fix --apply`
   refuse a target whose link leads outside the project (a cloned repo can no

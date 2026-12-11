@@ -1,0 +1,37 @@
+name: Publish Dev Container Feature
+
+# Publishes devcontainer-feature/src/nofly to GHCR as
+# ghcr.io/nofly-org/agent/nofly. The published tags (0, 0.1, 0.1.0, latest)
+# come from "version" in devcontainer-feature.json, so bump it when the
+# feature changes. A new GHCR package starts out private: a maintainer has to
+# make it public once, after the first publish.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "devcontainer-feature/**"
+
+concurrency:
+  group: devcontainer-feature
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish feature to GHCR
+        uses: devcontainers/action@v1
+        with:
+          publish-features: "true"
+          base-path-to-features: ./devcontainer-feature/src
+          oci-registry: ghcr.io
+          features-namespace: nofly-org/agent
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
