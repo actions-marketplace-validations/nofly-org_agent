@@ -51,3 +51,20 @@ jobs:
           node nofly.mjs --version
           node nofly.mjs help > /dev/null
           echo '{"tool_name":"Bash","tool_input":{"command":"git status"}}' | node nofly.mjs tool-guard --agent claude
+
+  self-check:
+    # Coding agents that work on this repo read AGENTS.md, CLAUDE.md and any MCP config in it. NoFly
+    # screens those files with the code under review, so a pull request that slips an instruction
+    # into them fails here.
+    name: NoFly checks this repo
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check this repo's agent files
+        run: node nofly.mjs check --strict .

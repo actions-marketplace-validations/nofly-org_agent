@@ -23,6 +23,10 @@ You do not need to write code to make NoFly better:
 - **Try it on your agent.** `nofly selftest --agent all` reports any tool call
   that reaches no screen on your machine; a gap it finds in an agent's hooks is
   a good bug report.
+- **Pick up a small fix.** Issues labelled
+  [good first issue](https://github.com/nofly-org/agent/contribute) are scoped
+  for a first pull request and name the files involved. Working with a coding
+  agent? Point it at [AGENTS.md](./AGENTS.md).
 
 ## Ground rules
 
