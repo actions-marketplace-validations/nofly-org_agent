@@ -17,6 +17,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - **`nofly memory-restore` with no org key exits 3**, with the same not-configured message as `scan-zip`, `redteam` and `llm-proxy`, instead of exiting 1, which it also uses when a restore fails.
 
+### Docs
+- **The README cites NoFly's research.** "Why" gives the headline numbers from the MCP config and agent config
+  studies, and "Further reading" links the studies, the agent security benchmark, the advisories feed and the safe
+  agent configs, in English, Spanish and Chinese.
+
 ## [0.3.62] - 2026-12-12
 
 ### CI
