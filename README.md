@@ -183,7 +183,8 @@ Make it a **required status check** and it becomes the control GitHub.com has no
 --pre-receive` refuses the push on the server itself. Prefer plain npm? `npx @nofly/agent check --strict` in any job
 does the same.
 
-Gating your repo? Say so in its README:
+Gating your repo? Say so in its README. When `check` or `gate` passes, the Action shows this snippet in the job
+summary until your README has the badge:
 
 [![AI config checked by NoFly](https://img.shields.io/badge/AI_config-checked_by_NoFly-0E2235)](https://github.com/nofly-org/agent)
 

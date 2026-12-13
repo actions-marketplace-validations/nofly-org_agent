@@ -175,7 +175,8 @@ GitLab 的代码扫描，默认写入标准输出；`--sarif=<file>`（或 `--sa
 在自建 Git 和 GitHub Enterprise 上，`nofly install-precommit --pre-receive` 会直接在服务器端拒绝推送。
 更喜欢直接用 npm？在任何任务里运行 `npx @nofly/agent check --strict`，效果相同。
 
-你的仓库也用 NoFly 把关？在它的 README 里亮出来：
+你的仓库也用 NoFly 把关？在它的 README 里亮出来。`check` 或 `gate` 通过时，Action 会在任务摘要（job summary）里给出这段代码，
+直到你的 README 里加上徽章：
 
 [![AI config checked by NoFly](https://img.shields.io/badge/AI_config-checked_by_NoFly-0E2235)](https://github.com/nofly-org/agent)
 

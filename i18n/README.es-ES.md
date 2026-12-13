@@ -186,7 +186,8 @@ servidor. `nofly pr --init` escribe un workflow que publica un Check Run con ano
 `nofly install-precommit --pre-receive` rechaza el push en el propio servidor. ¿Prefieres npm a secas?
 `npx @nofly/agent check --strict` en cualquier job hace lo mismo.
 
-¿Proteges tu repo? Dilo en su README:
+¿Proteges tu repo? Dilo en su README. Cuando `check` o `gate` pasan, la Action muestra este fragmento en el resumen
+del job hasta que tu README tenga la insignia:
 
 [![AI config checked by NoFly](https://img.shields.io/badge/AI_config-checked_by_NoFly-0E2235)](https://github.com/nofly-org/agent)
 
