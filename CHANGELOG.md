@@ -10,6 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - `nofly gate --all <folder> --sarif=<file>` writes the SARIF file and still prints the report (#88).
 
+- `plan -`, `design -`, and `gate --stdin` now fail with exit code 3 (`nothing was read from stdin`) when stdin is empty or whitespace-only, with or without `--strict` (#111).
+
 ## [0.3.62] - 2026-12-12
 
 ### CI
