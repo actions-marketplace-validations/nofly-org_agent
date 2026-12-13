@@ -14,6 +14,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **No "did you mean" for an empty input.** `nofly add` with no kind and an empty flag name such as `--=x` no longer suggest `mcp` or `--strict`.
 
+### Fixed
+- **`nofly memory-restore` with no org key exits 3**, with the same not-configured message as `scan-zip`, `redteam` and `llm-proxy`, instead of exiting 1, which it also uses when a restore fails.
+
 ## [0.3.62] - 2026-12-12
 
 ### CI
