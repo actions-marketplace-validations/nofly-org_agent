@@ -5,6 +5,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.3.64] - 2026-12-14
+
 - **`--chunk-size`, `--depth` and `--since` refuse values they can't use.** `nofly corpus --chunk-size`, `nofly secrets --history --depth` and `nofly provenance --since` used to turn a typo such as `abc` or `10abc` into the default or a clamped value (and `--since abc` went to the server as `null`); they now exit 3 with `✗ --chunk-size must be a whole number from 100 to 100000 (got abc).`, as `redteam --turns` does. A missing flag still means the default. (#112)
 - **`--fail-on` is documented and refuses values it can't honour.** `check`, `gate` and `pr` compare `--fail-on` with the run's verdict: `critical` (the default) fails on a BLOCK, `high` also fails on a FLAG. `nofly help check` and `nofly help gate` now say so. `medium` (which did the same as `high`), `low` (which did the same as `critical`) and any typo now exit 3 and list the accepted values, as an unknown `--kind` does; use `high` where you passed `medium`. (#109)
 
