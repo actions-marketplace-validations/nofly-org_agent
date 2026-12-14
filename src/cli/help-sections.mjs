@@ -99,6 +99,8 @@ const GATE = () => `${bold('GATE')}
   Checks an MCP config / Skill / slash command / hook / rules file BEFORE it
   lands on the machine. Exit 0 = allowed, 1 = blocked (2 = flagged with --strict)
   - wire it into pre-commit or CI. Nothing is executed; analysis is static.
+  ${bold('--fail-on high')} exits 1 on a FLAG too, not only on a BLOCK; ${bold('--fail-on critical')}
+  (the default) fails on a BLOCK only. It works on the verdict, so those are its only values.
 
   ${bold('Works offline.')} Real static analysis (dangerous shell, prompt injection,
   secrets, exfil sinks, over-permissioned tool grants, install-lure prose) runs
@@ -133,6 +135,7 @@ const CHECK = () => `${bold('CHECK')}  ${dim('- the one command a developer runs
     ${dim('nofly check --json')}     machine-readable - what an IDE extension calls
     ${dim('nofly check --sarif=<file>')}    SARIF 2.1.0 - upload for native GitHub/GitLab PR annotations (also prints human report)
   Exit 0 = clean, 1 = blocked, 2 = flagged with --strict.
+  ${dim('--fail-on high')} exits 1 on a FLAG too (${dim('critical')}, the default: on a BLOCK only).
 `;
 
 const BASELINE_AND_SUPPRESSION = () => `${bold('BASELINE & SUPPRESSION')}  ${dim('- adopt on a messy repo; silence a false positive')}

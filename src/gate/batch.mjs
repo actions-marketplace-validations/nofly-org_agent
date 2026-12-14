@@ -19,7 +19,22 @@ const DEFAULT_CONCURRENCY = 8;
 const MIN_CONCURRENCY = 1;
 const MAX_CONCURRENCY = 32;
 const MAX_FINDINGS_SHOWN = 3;
-const FAIL_ON_RANK = { critical: 3, high: 2, medium: 1 };
+// --fail-on works on the run's verdict, not on single findings: `critical`
+// fails on a BLOCK (what already exits 1, so it is the default), `high` on a
+// FLAG too. Those are the only verdicts a run can reach, so no other value is
+// accepted.
+export const FAIL_ON_VALUES = ['critical', 'high'];
+const FAIL_ON_RANK = { critical: 3, high: 2 };
+
+// An unknown --fail-on exits 3, as an unknown --kind does: a typo must not
+// quietly relax the gate.
+export function failOnFlag(flags) {
+  if (flags['fail-on'] === undefined) return 'critical';
+  const value = String(flags['fail-on']).toLowerCase();
+  if (Object.hasOwn(FAIL_ON_RANK, value)) return value;
+  process.stderr.write(`✗ Unknown --fail-on "${flags['fail-on']}". Use one of: ${FAIL_ON_VALUES.join(', ')} (critical fails on a BLOCK, high on a FLAG too)\n`);
+  process.exit(3);
+}
 
 const DEC_ORDER = { ALLOW: 0, FLAG: 1, BLOCK: 2 };
 
@@ -259,7 +274,7 @@ export async function gateArtifactList(artifacts, { apiKey, url, env, flags, roo
 }
 
 export function failOnHit(flags, blocked, flagged) {
-  const threshold = FAIL_ON_RANK[String(flags['fail-on'] || 'critical').toLowerCase()] ?? 3;
+  const threshold = FAIL_ON_RANK[failOnFlag(flags)];
   const worst = blocked > 0 ? 3 : flagged > 0 ? 2 : 0;
   return worst > 0 && worst >= threshold;
 }

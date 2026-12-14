@@ -5,6 +5,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **`--fail-on` is documented and refuses values it can't honour.** `check`, `gate` and `pr` compare `--fail-on` with the run's verdict: `critical` (the default) fails on a BLOCK, `high` also fails on a FLAG. `nofly help check` and `nofly help gate` now say so. `medium` (which did the same as `high`), `low` (which did the same as `critical`) and any typo now exit 3 and list the accepted values, as an unknown `--kind` does; use `high` where you passed `medium`. (#109)
 - **`nofly new skill` and `nofly new subagent` write a lowercase, hyphenated name.** Capitals become lowercase and `.`, `_` and other separators become a single `-`, so `"My Skill"` makes `my-skill/SKILL.md` with `name: my-skill` and `"Release Notes.v2"` makes `.claude/agents/release-notes-v2.md`. Commands keep their current file-name rule.
 
 ### Added

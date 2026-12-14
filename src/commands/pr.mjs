@@ -6,7 +6,7 @@ import { loadConfig, resolveSettings } from '../core/config.mjs';
 import { EXIT_USAGE } from '../core/exit-codes.mjs';
 import { changedSinceBase, fetchCommit } from '../core/git-changes.mjs';
 import { bold, cyan, dim, green, red, yellow } from '../core/terminal.mjs';
-import { gateArtifactList, gateExitCode, strictOutageOf } from '../gate/batch.mjs';
+import { failOnFlag, gateArtifactList, gateExitCode, strictOutageOf } from '../gate/batch.mjs';
 import { detectEnv } from '../gate/environment.mjs';
 import { findingPath, locationBase, relativeToBase } from '../gate/locations.mjs';
 import { toSarif } from '../gate/sarif.mjs';
@@ -223,6 +223,7 @@ export async function cmdPr(flags, positional) {
     writeWorkflow(flags);
     return;
   }
+  failOnFlag(flags);
 
   const { apiKey, url } = resolveSettings(loadConfig());
   const { repo, token, base, baseSha, headSha, prNumber, root, dryRun } = resolvePrContext(flags);

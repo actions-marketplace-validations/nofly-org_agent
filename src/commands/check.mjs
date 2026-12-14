@@ -10,7 +10,7 @@ import { trustedConfig } from '../gate/trusted.mjs';
 import { loadConfig, resolveSettings } from '../core/config.mjs';
 import { bold, cyan, dim, green, red, yellow } from '../core/terminal.mjs';
 import { VERSION } from '../core/version.mjs';
-import { gateArtifactList, gateExitCode, strictOutageOf } from '../gate/batch.mjs';
+import { failOnFlag, gateArtifactList, gateExitCode, strictOutageOf } from '../gate/batch.mjs';
 import { detectEnv } from '../gate/environment.mjs';
 import { toSarif, writeSarifFile } from '../gate/sarif.mjs';
 import { findingFingerprint } from '../gate/suppressions.mjs';
@@ -145,6 +145,7 @@ async function revisionScope(flags, positional) {
 }
 
 export async function cmdCheck(flags, positional) {
+  failOnFlag(flags);
   const { apiKey, url } = resolveSettings(loadConfig());
   const env = detectEnv();
   let root;

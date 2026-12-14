@@ -6,7 +6,7 @@ import { loadConfig, resolveSettings } from '../core/config.mjs';
 import { EXIT_USAGE } from '../core/exit-codes.mjs';
 import { bold, cyan, dim, green, red, yellow } from '../core/terminal.mjs';
 import { localGate } from '../detect/guard-signals.mjs';
-import { carriedPastMasking, gateArtifactList, gateExitCode, readArtifactBounded, strictOutageOf, withUnreadMiddle } from '../gate/batch.mjs';
+import { carriedPastMasking, failOnFlag, gateArtifactList, gateExitCode, readArtifactBounded, strictOutageOf, withUnreadMiddle } from '../gate/batch.mjs';
 import { collectSiblings, detectEnv, kindFlag } from '../gate/environment.mjs';
 import { isGateVerdict, localAsGateResult, printGateResult } from '../gate/result.mjs';
 import { locationBase } from '../gate/locations.mjs';
@@ -175,6 +175,7 @@ async function requestGateVerdict({ url, apiKey, flags, kind, relPath, content, 
 }
 
 export async function cmdGate(rawFlags, positional) {
+  failOnFlag(rawFlags);
   const { apiKey, url } = resolveSettings(loadConfig());
   if (rawFlags.all) return cmdGateAll(rawFlags, positional, { apiKey, url });
   const sarifFile = typeof rawFlags.sarif === 'string' ? rawFlags.sarif : null;
