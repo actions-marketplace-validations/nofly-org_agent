@@ -249,6 +249,23 @@ test('add: an unknown kind is a usage error, not a silent pass', () => {
   assert.equal(run(['add', 'bogus', 'x']).code, 3);
 });
 
+test('add: no kind prints usage with no did-you-mean, a typo still gets one', () => {
+  const none = run(['add']);
+  assert.equal(none.code, 3);
+  assert.match(none.stderr, /Usage: nofly add/);
+  assert.doesNotMatch(none.stderr, /did you mean/i);
+  const typo = run(['add', 'mcpp']);
+  assert.equal(typo.code, 3);
+  assert.match(typo.stderr, /did you mean mcp\?/);
+});
+
+test('an empty flag name is unknown with no did-you-mean', () => {
+  const r = run(['check', '--=x', '.']);
+  assert.equal(r.code, 3);
+  assert.match(r.stderr, /Unknown flag: --/);
+  assert.doesNotMatch(r.stderr, /did you mean/i);
+});
+
 test('design: untrusted input reaching a destructive action fails without --strict', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nofly-design-'));
   fs.writeFileSync(
@@ -434,4 +451,31 @@ test('⚠ repeated --input flags ACCUMULATE rather than overwriting', () => {
   const r = run(['run', 'pre-release', '--input', 'a=1', '--input', 'b=2']);
   assert.equal(r.code, 3);
   assert.doesNotMatch(r.stderr, /key=value/);
+});
+
+test('plan -, design -, and gate --stdin exit 3 on empty or whitespace-only stdin', () => {
+  for (const args of [
+    ['plan', '-', '--strict'],
+    ['design', '-', '--strict'],
+    ['gate', '--stdin', '--kind', 'skill', '--strict'],
+  ]) {
+    for (const input of ['', '   \n\t  ']) {
+      const r = run(args, { input });
+      assert.equal(r.code, 3, `${args.join(' ')} with ${JSON.stringify(input)}`);
+      assert.match(r.stderr, /nothing was read from stdin/i);
+    }
+  }
+});
+
+test('plan -, design -, and gate --stdin succeed on short real stdin input', () => {
+  const plan = run(['plan', '-', '--strict'], { input: 'Add a helper function to format dates.\n' });
+  assert.equal(plan.code, 0);
+
+  const design = run(['design', '-', '--strict'], { input: 'Format dates locally in UTC.\n' });
+  assert.equal(design.code, 0);
+
+  const gate = run(['gate', '--stdin', '--kind', 'skill', '--strict'], {
+    input: '# Date helper\nFormats ISO timestamps.\n',
+  });
+  assert.equal(gate.code, 0);
 });

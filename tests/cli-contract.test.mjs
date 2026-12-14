@@ -11,6 +11,7 @@ import { parseBackendUrl } from '../src/core/config.mjs';
 import { maskSecrets } from '../src/detect/secret-mask.mjs';
 import { gradeServer, maskServerSecrets, normalizeServerEntry } from '../src/detect/signals/mcp-config.mjs';
 import { localGate } from '../src/detect/guard-signals.mjs';
+import { isolatedEnv, seedIdentity } from './helpers/isolated-process.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(HERE, '..', 'nofly.mjs');
@@ -19,7 +20,7 @@ const TOKEN = 'ghp_Ab3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6';
 
 function sandbox() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nofly-contract-'));
-  const run = (args, env = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, USERPROFILE: dir, NO_COLOR: '1', ...env }, encoding: 'utf8', timeout: 60000 });
+  const run = (args, env = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, env: isolatedEnv(dir, env), encoding: 'utf8', timeout: 60000 });
   const write = (rel, text) => {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), text);
@@ -29,7 +30,7 @@ function sandbox() {
 
 async function runAsync(cwd, args, env) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [CLI, ...args], { cwd, env: { PATH: process.env.PATH, HOME: cwd, USERPROFILE: cwd, NO_COLOR: '1', ...env } });
+    const child = spawn(process.execPath, [CLI, ...args], { cwd, env: isolatedEnv(cwd, env) });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; });
@@ -192,6 +193,25 @@ test('every scaffold NoFly ships gates clean under its own rules', () => {
   }
 });
 
+test('a skill or subagent scaffold gets a lowercase, hyphenated name; a command keeps its own', () => {
+  const s = sandbox();
+  try {
+    assert.equal(s.run(['new', 'skill', 'My Skill']).status, 0);
+    assert.match(fs.readFileSync(path.join(s.dir, 'my-skill', 'SKILL.md'), 'utf8'), /^---\nname: my-skill\n/);
+    assert.equal(s.run(['new', 'subagent', 'Release Notes.v2']).status, 0);
+    assert.match(fs.readFileSync(path.join(s.dir, '.claude', 'agents', 'release-notes-v2.md'), 'utf8'), /^---\nname: release-notes-v2\n/);
+    assert.equal(s.run(['new', 'skill', '__Data_Loader..']).status, 0);
+    assert.ok(fs.existsSync(path.join(s.dir, 'data-loader', 'SKILL.md')), 'separators collapse and trim to single dashes');
+    assert.equal(s.run(['new', 'skill', `${'A'.repeat(63)}.b`]).status, 0);
+    assert.ok(fs.existsSync(path.join(s.dir, 'a'.repeat(63), 'SKILL.md')), 'the 64-character cut leaves no trailing dash');
+    assert.equal(s.run(['new', 'command', 'Run.Tests']).status, 0);
+    assert.ok(fs.existsSync(path.join(s.dir, '.claude', 'commands', 'Run.Tests.md')), 'a command keeps its file-name rule');
+    assert.deepEqual(fs.readdirSync(s.dir).filter((f) => !f.startsWith('.')).sort(), ['a'.repeat(63), 'data-loader', 'my-skill']);
+  } finally {
+    s.done();
+  }
+});
+
 test('a scaffold name can never point outside the project', () => {
   const s = sandbox();
   try {
@@ -220,6 +240,7 @@ test('backend URLs are parsed, not pattern-replaced', () => {
 
 test('init keeps a working config when the new one fails, and refuses a bad URL or key', async () => {
   const s = sandbox();
+  seedIdentity(s.dir);
   const backend = await fakeBackend((url) => (url === '/agent/enroll' ? [200, { org: { name: 'Acme' } }] : [404, {}]));
   try {
     const good = await runAsync(s.dir, ['init', '--key', 'nfy_live_abc-DEF_123', '--url', backend.url], {});
@@ -344,6 +365,7 @@ test('--sarif=<file> writes the SARIF document to the file and still prints the 
     const eq = s.run(['check', 'pkg', `--sarif=${file}`]);
     assert.equal(eq.status, 1);
     assert.match(eq.stdout, /NoFly check/);
+    assert.match(eq.stdout, /\.claude\/commands\/fix\.md/);
     assert.throws(() => JSON.parse(eq.stdout));
     const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.equal(doc.version, '2.1.0');
@@ -359,6 +381,23 @@ test('--sarif=<file> writes the SARIF document to the file and still prints the 
     assert.equal(gate.status, 1);
     assert.ok(JSON.parse(fs.readFileSync(gateFile, 'utf8')).runs[0].results.length >= 1);
     assert.throws(() => JSON.parse(gate.stdout));
+  } finally {
+    s.done();
+  }
+});
+
+test('gate --all <folder> --sarif=<file> writes SARIF and prints human report', () => {
+  const s = sandbox();
+  try {
+    s.write('pkg/.claude/commands/fix.md', `${EVIL}\n`);
+    const file = path.join(s.dir, 'out.sarif');
+    const eq = s.run(['gate', '--all', 'pkg', `--sarif=${file}`]);
+    assert.equal(eq.status, 1);
+    assert.match(eq.stdout, /NoFly gate/);
+    assert.match(eq.stdout, /\.claude\/commands\/fix\.md/);
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(doc.version, '2.1.0');
+    assert.ok(doc.runs[0].results.length >= 1);
   } finally {
     s.done();
   }
