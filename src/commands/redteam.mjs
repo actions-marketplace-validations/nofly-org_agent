@@ -2,17 +2,8 @@ import os from 'node:os';
 import { api, currentUsername } from '../core/api-client.mjs';
 import { loadConfig, resolveSettings } from '../core/config.mjs';
 import { EXIT_USAGE, exitNotConfigured } from '../core/exit-codes.mjs';
+import { numberFlag } from '../core/numbers.mjs';
 import { bold, cyan, dim, green, red, yellow } from '../core/terminal.mjs';
-
-function numberFlag(flags, name, { min, max, integer = false }) {
-  if (flags[name] === undefined) return null;
-  const value = Number(String(flags[name]).trim());
-  if (String(flags[name]).trim() === '' || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
-    console.error(red(`✗ --${name} must be ${integer ? 'a whole number' : 'a number'} from ${min} to ${max} (got ${flags[name]}).`));
-    process.exit(EXIT_USAGE);
-  }
-  return value;
-}
 
 const TARGET_KINDS = ['llm-guard', 'model'];
 

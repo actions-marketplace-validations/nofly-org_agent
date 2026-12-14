@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CORPUS_DEFAULT_CHUNK, collectCorpusFiles, screenCorpus } from '../corpus/screening.mjs';
 import { EXIT_USAGE } from '../core/exit-codes.mjs';
-import { clampInt } from '../core/numbers.mjs';
+import { numberFlag } from '../core/numbers.mjs';
 import { SEV_COLOR, bold, cyan, dim, green, red, yellow } from '../core/terminal.mjs';
 
 const MIN_CHUNK = 100;
@@ -104,7 +104,7 @@ function printReport({ flags, chunkSize, results, unreadable, blocked, flagged, 
 
 export async function cmdCorpus(flags, positional) {
   const { absolutePath, isDirectory } = resolveTarget(flags, positional);
-  const chunkSize = clampInt(flags['chunk-size'], CORPUS_DEFAULT_CHUNK, MIN_CHUNK, MAX_CHUNK);
+  const chunkSize = numberFlag(flags, 'chunk-size', { min: MIN_CHUNK, max: MAX_CHUNK, integer: true }) ?? CORPUS_DEFAULT_CHUNK;
 
   const { files, opaque } = collectCorpusFiles(absolutePath, isDirectory);
   const { results, unreadable } = screenCorpus(files, opaque, chunkSize);

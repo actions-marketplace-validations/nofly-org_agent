@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SKIP_DIRS, resolveScanTarget } from '../artifacts/matchers.mjs';
 import { EXIT_USAGE } from '../core/exit-codes.mjs';
-import { clampInt } from '../core/numbers.mjs';
+import { numberFlag } from '../core/numbers.mjs';
 import { bold, cyan, dim, green, red, yellow } from '../core/terminal.mjs';
 import { SECRET_PATTERNS, localScan } from '../detect/guard-signals.mjs';
 
@@ -132,6 +132,7 @@ async function scanGitHistory(root, depth) {
 }
 
 export async function cmdSecrets(flags, positional) {
+  const depth = numberFlag(flags, 'depth', { min: 1, max: 5000, integer: true }) ?? 300;
   const target = resolveScanTarget(positional[0] ?? flags.path);
   if (target.error) {
     console.error(`${red('✗')} ${target.error}`);
@@ -149,7 +150,7 @@ export async function cmdSecrets(flags, positional) {
   }
   const isGit = isGitRepo(root);
   let history = null;
-  if (flags.history && isGit) history = await scanGitHistory(root, clampInt(flags.depth, 300, 1, 5000));
+  if (flags.history && isGit) history = await scanGitHistory(root, depth);
   if (history) hits.push(...history.hits);
   const incomplete = [
     ...(capped ? [`stopped after ${MAX_FILES} files - scan a narrower folder to cover the rest`] : []),

@@ -4,6 +4,7 @@ import { loadConfig, resolveSettings } from '../core/config.mjs';
 import { EXIT_USAGE } from '../core/exit-codes.mjs';
 import { changedSinceBase, diffNames, stagedNames } from '../core/git-changes.mjs';
 import { git } from '../core/git-exec.mjs';
+import { numberFlag } from '../core/numbers.mjs';
 import { bold, cyan, dim, green, red, yellow } from '../core/terminal.mjs';
 
 function gitChangedPaths(root, { staged, base }) {
@@ -18,6 +19,7 @@ function gitChangedPaths(root, { staged, base }) {
 }
 
 export async function cmdProvenance(flags, positional) {
+  const sinceHours = numberFlag(flags, 'since', { positive: true }) ?? undefined;
   const root = path.resolve(flags.path || positional[0] || '.');
   const staged = !!flags.staged;
   const base = flags.base || (staged ? null : process.env.GITHUB_BASE_REF || 'main');
@@ -46,7 +48,7 @@ export async function cmdProvenance(flags, positional) {
       paths,
       repo: flags.repo || process.env.GITHUB_REPOSITORY || undefined,
       sessionId: flags.session || undefined,
-      sinceHours: flags.since ? Number(flags.since) : undefined,
+      sinceHours,
     });
   } catch (e) {
 
