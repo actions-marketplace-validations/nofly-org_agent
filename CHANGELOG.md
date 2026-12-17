@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.65] - 2026-12-17
+
 ### Docs
 - **The README links to the NoFly List and nofly.ai.** Quickstart points to the NoFly List for looking up an MCP
   server, skill or model before you add it, and "For teams" links to nofly.ai, in English, Spanish and Chinese.
