@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.66] - 2026-12-17
+
 ### Docs
 - **`llms-install.md` tells Cline and other agents how to set up NoFly's MCP server.** It covers the pinned `npx`
   config, a check that the server works, what each tool does, what leaves the machine, and the optional Cline hooks.
