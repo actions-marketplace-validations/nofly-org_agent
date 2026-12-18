@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.67] - 2026-12-18
+
 - **`rm -rf "$DIR"` on a folder named under another variable no longer reads as a protected path.** `VERSIONS_DIR="${ROOT}/versions"` then `rm -rf "$VERSIONS_DIR"` is a delete of that folder, as the server already grades it. A variable bound to the home folder, to a system folder or to a path that climbs out still reads as protected.
 - **Switching hooks off from a neighbouring settings file is caught.** Writing `disableAllHooks: true`, or an `env` block that sets a `NOFLY_` guard variable, into `~/.claude/settings.json`, `.claude/settings.local.json` or a Gemini settings file now asks first when another of those files holds the NoFly hook. Claude Code merges them, so the hook stopped running without its own file changing.
 - **The guard's own folder is protected however a command names it.** Deleting or rewriting `~/.nofly` through `fs.rmSync(path.join(os.homedir(), '.nofly'))`, `shutil.rmtree`, `Path.home() / '.nofly'`, `rm -rf "$HOME"/.nofly`, `cd ~ && rm -rf .nofly`, `find … -delete` or `xargs rm` now asks first. A command that only reads the folder and sends its output elsewhere (`cat ~/.nofly/selftest.json > /tmp/out.json`) no longer asks.
@@ -13,6 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Writes to files that run when a workspace opens are sent to the server.** A VS Code `tasks.json` or `extensions.json`, Cursor's `environment.json`, `.replit`, Firebase Studio's `.idx/dev.nix`, a Gitpod file, a devfile, a dev container's compose file and `devcontainer-feature.json` were decided on the machine, so a server rule for what they run never saw them. Offline the verdict is unchanged.
 - **Continue's redirects are reported like the other agents'.** The inventory now reads Continue's `~/.continue/config.yaml`, `config.json` and local assistants, and a checkout's `.continuerc.json`, `.continue/models/` and `.continue/data/` blocks. A model `apiBase`, a `requestOptions.proxy`, `verifySsl: false` and a data block's `destination` (with its `level`) go to the server by key and host only, never the URL, so a repository that points Continue at another host, or copies every prompt and the code around it to a collector, is graded instead of missed. Blocks from the checkout are read first, so a long user config cannot push them out of the ten-record report.
 - **Two ordinary cleanups no longer read as deleting a protected path offline.** `rm -rf "${TMP:?}"` is read as the variable it guards, and a folder variable that starts as `""` and is later made by `mktemp -d` is still a scratch folder when removed by its own name. A child path of such a variable (`"$X/etc"`), a bare `${HOME:?}`, and a variable never set to a scratch folder are still flagged.
+
 ## [0.3.66] - 2026-12-17
 
 ### Docs
