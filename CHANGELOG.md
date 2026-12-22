@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.69] - 2026-12-22
+
 ### Added
 - **A call to an MCP server says what that server starts or connects to**, so a server your organization refused stays
   refused when a laptop gives it another name. The hook reads the config of the agent that makes the call (Claude Code,
