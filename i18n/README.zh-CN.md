@@ -204,6 +204,8 @@ nofly mcps                            # 智能体配置和代码里的 MCP 服�
 nofly models                          # 代码加载的模型，以及已知漏洞
 nofly secrets --history               # 工作区和 git 历史中泄露的密钥
 nofly doctor                          # 本机 AI 配置的安全状况
+nofly doctor --fix                    # 预览更安全的编程智能体设置，不做任何改动
+nofly doctor --fix --apply            # 应用这些改动（nofly doctor --undo 可恢复原文件）
 
 # 落地之前先审查
 nofly add mcp @modelcontextprotocol/server-github   # 审查 MCP 服务器、Skill、模型或软件包
@@ -258,6 +260,17 @@ nofly init --key nfy_live_… --url https://nofly.your-co.com   # 开发机
 
 在 CI 中则改为设置 `NOFLY_API_KEY`（限定范围的 `nfy_ci_` 密钥）和 `NOFLY_URL`。没有它们时，所有后端功能都会退回本机的结果。
 任何内容发出之前，密钥的值都会在本机被替换成格式相同的占位值，所以后端只知道那里有一个凭据，永远看不到凭据本身。
+
+`nofly report` 和定时扫描还会说明每样东西实际用了多少，让团队能分清仍在使用的 MCP 服务器和早已无人问津的服务器。它们读取
+Claude Code、Codex CLI、Gemini CLI、Qwen Code、GitHub Copilot CLI、Cline、OpenCode 和 Kimi Code 保存在本机的历史记录，
+并且只发送最近 30 天的以下内容：
+
+- 每个 MCP 服务器：调用次数、最近一次的时间，以及被调用工具的名称
+- 每个技能、插件、子智能体和斜杠命令：使用次数和最近一次的时间
+- 每个智能体：会话数和最近一次的时间，以及它调用过但没有任何配置提到的 MCP 服务器名称
+
+绝不会从这些历史记录中发送提示词、参数、结果、文件名或文件夹。读不到的内容会报告为“未读取”，而不是“未使用”。`nofly scan`
+会显示同样的数字而不发送任何内容，`NOFLY_SCAN_USE=0` 可关闭读取。
 
 每个智能体还可以拥有自己的身份：一个带最小权限策略的 `nfy_agt_` 凭据，防火墙从下一次调用起就会出示它：
 

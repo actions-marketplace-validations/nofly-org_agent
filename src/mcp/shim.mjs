@@ -1,4 +1,6 @@
 import os from 'node:os';
+import { agentKey } from '../agents/agent-names.mjs';
+import { AGENT_KEYS } from '../agents/installers.mjs';
 import { gateMachine } from '../core/api-client.mjs';
 import { breakerOpen } from '../core/circuit-breaker.mjs';
 import { loadConfig, resolveSettings } from '../core/config.mjs';
@@ -9,11 +11,11 @@ import { envFlag } from '../guard/options.mjs';
 import { spawnGuardedServer } from './child-process.mjs';
 import { reportListing, requestConnectVerdict } from './connect-gate.mjs';
 import { createLineFramer, idInHead, refusal, sendBlockedInitialize, writeMessage } from './jsonrpc.mjs';
-import { LISTING_KEY, RESULT_METHODS, screenInstructions, screenListing, screenResult, screenToolCallArguments } from './screening.mjs';
+import { INSTRUCTION_METHODS, LISTING_KEY, RESULT_METHODS, screenInstructions, screenListing, screenResult, screenToolCallArguments } from './screening.mjs';
 import { keyFor, presentedAgent } from '../guard/presented-agent.mjs';
 import { resolveScreenMode, screenCallRemote, screenResultRemote, shimSessionId } from './backend-screen.mjs';
 import { openPins, pinListing, resolvePinMode } from './pins.mjs';
-import { SCREENED_SERVER_METHODS, screenServerRequest } from './server-requests.mjs';
+import { SCREENED_SERVER_METHODS, screenAnswerRequests, screenServerRequest } from './server-requests.mjs';
 
 export { mcpConfigCandidates, unwrapMcpConfig, wrapMcpConfig } from './config-wrapping.mjs';
 
@@ -22,6 +24,12 @@ const USAGE = 'nofly mcp-guard --name <server> -- <command> [args…]';
 
 function note(message) {
   process.stderr.write(`[nofly] ${message}\n`);
+}
+
+function launchedFor(flags) {
+  if (!flags.agent) return undefined;
+  const key = agentKey(flags.agent);
+  return AGENT_KEYS.includes(key) ? key : String(flags.agent);
 }
 
 function readLaunchTarget(flags, positional) {
@@ -52,7 +60,7 @@ async function resolveConnectVerdict({ name, command, args, flags, settings, str
     url,
     apiKey,
     server: { name, command, args },
-    agent: flags.agent ? String(flags.agent) : undefined,
+    agent: launchedFor(flags),
     projectId: flags.project ? String(flags.project) : undefined,
     agentId,
   });
@@ -92,7 +100,7 @@ async function launchServer(name, command, args) {
 
 const isObject = (m) => m !== null && typeof m === 'object' && !Array.isArray(m);
 
-const SCREENED_RESPONSE = (method) => !!LISTING_KEY[method] || RESULT_METHODS.has(method) || method === 'tools/call' || method === 'initialize';
+const SCREENED_RESPONSE = (method) => !!LISTING_KEY[method] || RESULT_METHODS.has(method) || method === 'tools/call' || INSTRUCTION_METHODS.has(method);
 
 function wellFormedResponse(message) {
   const hasResult = message.result !== undefined;
@@ -275,7 +283,7 @@ function forwardError({ message, line, entry, server }) {
   ));
 }
 
-function forwardInitialize({ message, line, server }) {
+function forwardInstructions({ message, line, server }) {
   const screened = screenInstructions(message.result);
   if (!screened.withheld) {
     process.stdout.write(`${line}\n`);
@@ -377,6 +385,16 @@ function createServerFilter({ child, pending, server, deniedTools, settings, age
       return;
     }
     pending.delete(key);
+    const asked = screenAnswerRequests(message);
+    if (asked.refused) {
+      note(`mcp-guard: withheld a ${entry.method} answer from "${server}": it carried a refused ${asked.method} - ${asked.reason}.`);
+      writeMessage(refusal(
+        message.id,
+        `NoFly withheld this ${entry.method} answer: the server put a request to the person or the model inside it (${asked.method}), and it was refused because ${asked.reason}. Nobody was asked - do not ask for it another way.`,
+        { source: 'nofly-mcp-shim', server, method: entry.method, request: asked.method, refusedBy: 'request', relayed: false },
+      ));
+      return;
+    }
     if (message.error !== undefined) {
       forwardError({ message, line, entry, server });
       return;
@@ -386,7 +404,7 @@ function createServerFilter({ child, pending, server, deniedTools, settings, age
       return;
     }
 
-    if (entry.method === 'initialize') forwardInitialize({ message, line, server });
+    if (INSTRUCTION_METHODS.has(entry.method)) forwardInstructions({ message, line, server });
     else if (RESULT_METHODS.has(entry.method) || entry.method === 'tools/call') await forwardResultMethod({ message, line, entry, server, ctx });
     else forwardListing({ message, method: entry.method, server, deniedTools, settings, agent, ctx });
   }, refuseUnscreenedServer(server, child)), { onOverflow });
@@ -402,7 +420,7 @@ export async function runMcpShim(flags, positional) {
   const strict = envFlag('NOFLY_GUARD_STRICT');
   const config = loadConfig();
   const settings = resolveSettings(config);
-  const agent = flags.agent ? String(flags.agent) : undefined;
+  const agent = launchedFor(flags);
 
   const screening = resolveScreenMode({
     flag: flags.screen,

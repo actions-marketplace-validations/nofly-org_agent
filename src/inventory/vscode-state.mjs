@@ -2,14 +2,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const MAX_VALUE_BYTES = 8 * 1024 * 1024;
 const MAX_ROWS = 20;
+const MAX_COPY_BYTES = 256 * 1024 * 1024;
+const LOG_FILES = ['-wal', '-shm'];
 
 let sqlite;
 
-function loadSqlite() {
+export function loadSqlite() {
   if (sqlite !== undefined) return sqlite;
   const original = process.emitWarning;
   process.emitWarning = function (warning, ...rest) {
@@ -30,11 +33,11 @@ export function stateDbAvailable() {
   return !!loadSqlite()?.DatabaseSync;
 }
 
-function openCopy(file) {
+export function openCopy(file) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nofly-state-'));
   const copy = path.join(dir, 'state.vscdb');
   fs.copyFileSync(file, copy);
-  for (const suffix of ['-wal', '-shm']) {
+  for (const suffix of LOG_FILES) {
     if (fs.existsSync(file + suffix)) fs.copyFileSync(file + suffix, copy + suffix);
   }
   return { copy, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
@@ -66,7 +69,27 @@ function decode(value) {
   }
 }
 
-export function readStateKeys(file, keys) {
+const WAL = 2;
+
+function keepsLogBeside(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(20);
+    fs.readSync(fd, head, 0, 20, 0);
+    return head[18] === WAL || head[19] === WAL;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function withoutNewFiles(file) {
+  if (!keepsLogBeside(file)) return file;
+  const beside = LOG_FILES.filter((suffix) => fs.existsSync(file + suffix));
+  if (beside.length) return beside.length === LOG_FILES.length ? file : null;
+  return `${pathToFileURL(file)}?immutable=1`;
+}
+
+export function readStateKeys(file, keys, { touch = true } = {}) {
   if (!fs.existsSync(file)) return { state: 'absent' };
   const lib = loadSqlite();
   if (!lib?.DatabaseSync) return { state: 'unreadable', reason: 'sqlite-unavailable' };
@@ -75,10 +98,13 @@ export function readStateKeys(file, keys) {
   let cleanup = null;
   try {
     try {
-      db = new lib.DatabaseSync(file, { readOnly: true });
+      const from = touch ? file : withoutNewFiles(file);
+      if (from === null) throw new Error('opening it would create files beside it');
+      db = new lib.DatabaseSync(from, { readOnly: true });
       db.prepare('SELECT 1 FROM ItemTable LIMIT 1').get();
     } catch {
       db?.close?.();
+      if (!touch && fs.statSync(file).size > MAX_COPY_BYTES) return { state: 'unreadable', reason: 'oversized' };
       const c = openCopy(file);
       cleanup = c.cleanup;
       db = new lib.DatabaseSync(c.copy, { readOnly: true });

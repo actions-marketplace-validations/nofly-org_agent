@@ -143,6 +143,9 @@ policy-relevant calls go to your backend, behind a short timeout and a circuit b
 freezes the agent; with no backend, a risky call is put to you and names what it matched. It fails open by default;
 `NOFLY_GUARD_STRICT=1` fails closed.
 
+An emergency stop set on the server reaches ordinary commands as well: at most every 20 seconds the hook asks whether
+something stops this session, and never says which command it is about to run.
+
 `sudo nofly install-hook --managed` writes the hooks where a developer cannot remove them (Claude Code managed
 settings, `/etc/codex/hooks.json`, Copilot CLI `policy.d`), and `nofly admin mdm-script --guard` adds that to a Jamf,
 Intune or Kandji rollout.
@@ -213,6 +216,8 @@ nofly mcps                            # MCP servers in agent configs + code, wit
 nofly models                          # models the code loads, with known vulns
 nofly secrets --history               # leaked keys in the tree and git history
 nofly doctor                          # posture of this machine's AI setup
+nofly doctor --fix                    # preview safer settings for your coding agents; changes nothing
+nofly doctor --fix --apply            # make those changes (nofly doctor --undo puts the old files back)
 
 # Vet before anything lands
 nofly add mcp @modelcontextprotocol/server-github   # vet an MCP server, skill, model or package
@@ -277,6 +282,18 @@ nofly init --key nfy_live_… --url https://nofly.your-co.com   # dev machine
 In CI, set `NOFLY_API_KEY` (a scoped `nfy_ci_` key) and `NOFLY_URL` instead. Without them, every backend feature falls
 back to the on-machine result. Secret values are replaced on the machine by a same-shape stand-in before anything is
 sent, so the backend sees that a credential is there, never the credential.
+
+`nofly report` and the scheduled scan also say how much each thing is really used, so a team can tell a live MCP server
+from one nobody has touched. They read the history that Claude Code, Codex CLI, Gemini CLI, Qwen Code, GitHub Copilot
+CLI, Cline, OpenCode and Kimi Code keep on the machine, and from it send only this, for the last 30 days:
+
+- for each MCP server: how often it was called, when last, and the names of the tools called
+- for each skill, plugin, subagent and slash command: how often it was used and when last
+- for each agent: how many sessions it had and when last, and the names of MCP servers it called that no config names
+
+Never a prompt, an argument, a result, a file name or a folder from that history. What could not be read is reported as
+not read, never as unused. `nofly scan` shows the same numbers without sending anything, and `NOFLY_SCAN_USE=0` turns
+the reading off.
 
 Each agent can also get its own identity, an `nfy_agt_` credential with a least-privilege policy that the firewall
 presents from the next call:

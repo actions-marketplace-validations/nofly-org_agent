@@ -8,11 +8,33 @@ const ESCAPES = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', e: '\x1b', '"': '
 class TomlError extends Error {}
 
 export function parseToml(text) {
+  return readToml(text)?.doc ?? null;
+}
+
+export function readToml(text) {
   if (typeof text !== 'string' || text.length > MAX_TOML_BYTES) return null;
   const s = text.replace(/^\uFEFF/, '');
+  const shift = text.length - s.length;
+  const spans = new Map();
+  let complete = true;
   let i = 0;
+  let stop = 0;
   const root = {};
   let table = root;
+  let block = null;
+
+  const opened = new Set();
+  const child = (node, part) => {
+    if (isObj(node[part])) return node[part];
+    if (Object.hasOwn(node, part)) complete = false;
+    node[part] = {};
+    return node[part];
+  };
+
+  const locate = (container, name, start) => {
+    if (!spans.has(container)) spans.set(container, new Map());
+    spans.get(container).set(name, { start: start + shift, end: stop + shift });
+  };
 
   const fail = () => {
     throw new TomlError();
@@ -123,6 +145,7 @@ export function parseToml(text) {
     while (i < s.length && !/[,\]}#\r\n]/.test(s[i])) i++;
     const raw = s.slice(start, i).trim();
     if (!raw) fail();
+    stop = start + raw.length;
     if (raw === 'true') return true;
     if (raw === 'false') return false;
     const plain = raw.replace(/_/g, '');
@@ -140,8 +163,13 @@ export function parseToml(text) {
   function value(depth) {
     if (depth > MAX_DEPTH) fail();
     const c = s[i];
-    if (c === '"') return basicString();
-    if (c === "'") return literalString();
+    if (c !== '"' && c !== "'" && c !== '[' && c !== '{') return scalar();
+    const out = c === '"' ? basicString() : c === "'" ? literalString() : container(c, depth);
+    stop = i;
+    return out;
+  }
+
+  function container(c, depth) {
     if (c === '[') {
       i++;
       const out = [];
@@ -151,7 +179,9 @@ export function parseToml(text) {
           i++;
           return out;
         }
+        const start = i;
         out.push(value(depth + 1));
+        locate(out, out.length - 1, start);
         skipBlank();
         if (s[i] === ',') {
           i++;
@@ -164,67 +194,71 @@ export function parseToml(text) {
         fail();
       }
     }
-    if (c === '{') {
-      i++;
-      const out = {};
-      for (;;) {
-        skipBlank();
-        if (s[i] === '}') {
-          i++;
-          return out;
-        }
-        const parts = key();
-        if (s[i] !== '=') fail();
+    i++;
+    const out = {};
+    for (;;) {
+      skipBlank();
+      if (s[i] === '}') {
         i++;
-        skipSpace();
-        assign(out, parts, value(depth + 1));
-        skipBlank();
-        if (s[i] === ',') {
-          i++;
-          continue;
-        }
-        if (s[i] === '}') {
-          i++;
-          return out;
-        }
-        fail();
+        return out;
       }
+      const parts = key();
+      if (s[i] !== '=') fail();
+      i++;
+      skipSpace();
+      const start = i;
+      assign(out, parts, value(depth + 1), start);
+      skipBlank();
+      if (s[i] === ',') {
+        i++;
+        continue;
+      }
+      if (s[i] === '}') {
+        i++;
+        return out;
+      }
+      fail();
     }
-    return scalar();
   }
 
-  function assign(target, parts, v) {
+  function assign(target, parts, v, start) {
     let node = target;
-    for (const part of parts.slice(0, -1)) {
-      if (!isObj(node[part])) node[part] = {};
-      node = node[part];
-    }
-    node[parts[parts.length - 1]] = v;
+    for (const part of parts.slice(0, -1)) node = child(node, part);
+    const last = parts[parts.length - 1];
+    if (Object.hasOwn(node, last)) complete = false;
+    node[last] = v;
+    locate(node, last, start);
   }
 
   function header() {
+    const from = i;
     const array = s[i + 1] === '[';
     i += array ? 2 : 1;
     const parts = key();
     if (s[i] !== ']' || (array && s[i + 1] !== ']')) fail();
     i += array ? 2 : 1;
+    const inBlock = !!block && parts.length > block.parts.length && block.parts.every((part, n) => part === parts[n]);
+    if (!inBlock) block = null;
     let node = root;
     for (const part of parts.slice(0, -1)) {
-      if (Array.isArray(node[part])) node = node[part][node[part].length - 1] ?? node;
-      else {
-        if (!isObj(node[part])) node[part] = {};
-        node = node[part];
-      }
+      node = Array.isArray(node[part]) ? node[part][node[part].length - 1] ?? node : child(node, part);
+      if (!isObj(node)) fail();
     }
     const last = parts[parts.length - 1];
     if (array) {
-      if (!Array.isArray(node[last])) node[last] = [];
+      if (!Array.isArray(node[last])) {
+        if (Object.hasOwn(node, last)) complete = false;
+        node[last] = [];
+      }
       const entry = {};
       node[last].push(entry);
+      if (!inBlock) block = { list: node[last], index: node[last].length - 1, from, parts };
       return entry;
     }
-    if (!isObj(node[last])) node[last] = {};
-    return node[last];
+    const named = child(node, last);
+    if (opened.has(named)) complete = false;
+    opened.add(named);
+    return named;
   }
 
   while (i < s.length) {
@@ -238,16 +272,25 @@ export function parseToml(text) {
         if (s[i] !== '=') fail();
         i++;
         skipSpace();
-        assign(table, parts, value(0));
+        const start = i;
+        assign(table, parts, value(0), start);
       }
       skipSpace();
       skipComment();
-      if (i < s.length && s[i] !== '\n' && s[i] !== '\r') toLineEnd();
+      if (i < s.length && s[i] !== '\n' && s[i] !== '\r') {
+        complete = false;
+        toLineEnd();
+      }
+      if (block) {
+        stop = i;
+        locate(block.list, block.index, block.from);
+      }
     } catch (error) {
       if (!(error instanceof TomlError)) throw error;
+      complete = false;
       i = statement;
       toLineEnd();
     }
   }
-  return root;
+  return { doc: root, spans, complete };
 }

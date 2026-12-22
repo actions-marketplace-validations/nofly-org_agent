@@ -6,9 +6,95 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **A call to an MCP server says what that server starts or connects to**, so a server your organization refused stays
+  refused when a laptop gives it another name. The hook reads the config of the agent that makes the call (Claude Code,
+  Codex, Cursor, Copilot, Qwen Code, Windsurf, Kiro, Antigravity, Goose, OpenCode, Droid, Crush, Kimi Code and Cline) or
+  takes it from the call itself (Gemini CLI, Qoder, Cursor), and sends the launch line or the address without secrets:
+  no environment value, no header, no user name, password or query in an address, and hidden values in arguments. A call
+  from Cursor, Windsurf, Copilot, Cline or OpenCode now carries the real name of its server. Nothing is read for any other
+  tool, and a config that is missing or cannot be read sends nothing.
+- **`nofly doctor --fix` makes risky agent settings safe, with a preview and a way back.** It prints the exact change to
+  the settings of every coding agent on the machine and changes nothing. `--fix --apply` makes the changes, and
+  `nofly doctor --undo` puts the old files back. A rule that lets any shell command, any file change or a whole cloud or
+  cluster tool run without asking leaves the allow list, and moves to the "ask first" list where the agent has one. A mode
+  that turns the approval prompt off goes back to the one that asks, a switch that approves by itself is turned off, and an
+  agent with no NoFly hook gets one. Narrow rules stay, and so do comments, spacing and line ends. The old files are kept in
+  `~/.nofly/doctor`, readable only by you, and a file you edited since is not put back. What NoFly cannot change is listed
+  with the reason: a file your organization manages, a setting an application keeps in its own database, a file it cannot
+  read or write, a link that leads outside your home folder. `--agent` limits it to some agents, `--project` adds the
+  settings in the current folder, and `--json` prints the plan or the result.
+- **`nofly report` says how many settings `nofly doctor --fix` would change.** Each reported agent carries the name `--agent`
+  takes and two counts, so the dashboard can offer the command where the installed CLI has it. No path and no file text is
+  sent.
+- **An agent that runs `nofly doctor --undo` asks you first**, as it does when it uninstalls the NoFly hook, because undoing
+  a fix can take the hook out again.
+- **`nofly scan` says what is really used, not only what is configured.** The scan reads the history that Claude Code,
+  Codex CLI, Gemini CLI, Qwen Code, GitHub Copilot CLI, Cline, OpenCode and Kimi Code keep on the machine and shows, for
+  the last 30 days, how often each MCP server was called, when last and which of its tools, the same count and date for
+  every skill, plugin, subagent and slash command, and the sessions of each agent. An MCP server that was called and that
+  no config names any more is listed under the agent that called it. A server is matched by the name each agent writes in
+  its history, so one with spaces or dots in its name is found too.
+- **An unread history is never called unused.** A history that is missing, cut short, deleted early or kept by an agent
+  NoFly cannot read is reported as not read, and a count from a history read in part is shown as "at least". One scan
+  reads at most 4,000 files and 1 GB per agent for 20 seconds (`NOFLY_SCAN_USE_MS`), newest first.
+- **Only names, counts and dates are sent.** `nofly report` adds these numbers to the asset they belong to and never sends
+  a prompt, an argument, a result, a file name or a folder from the history. `NOFLY_SCAN_USE=0` turns the reading off. An
+  older server ignores the new field.
+- **A Claude Code tool call says exactly which skills, subagents, commands and rules files the session loaded.** Each
+  one now carries where it was loaded from (`user/…` or `project/…`) and, when its text is long enough to compare, a hash
+  that does not change with line endings or trailing spaces, so the server recognises a file your organization refused
+  when it was copied, renamed or checked out on another system. Up to 40 files are listed instead of 20, and the call says
+  how many were left out. Only names, places and hashes are sent, never the text.
+- **An emergency stop, and a refused skill, now reach the commands this machine decides by itself.** The hook decides
+  `ls`, `git push` or an ordinary edit without asking, so a session your organization stopped could keep running them
+  until its next prompt. While it decides on its own, the hook now asks the server at most every 20 seconds whether
+  something stops this session or it loaded a file your organization refused; if so, every call is sent, and the server
+  refuses it. The question carries the session, machine, person and the names and hashes of the loaded files, never the
+  command. It waits one second at most, is asked again a minute later when it fails, and changes nothing with no server
+  or an older one. A stop now also ends the agent's turn when it arrives with a tool result.
+- **`nofly scan` reads the Cline CLI's own MCP settings** (`~/.cline/data/settings/cline_mcp_settings.json`), and a server
+  that two agents configure under different names lists both of them.
+
+### Fixed
+- **`nofly report` names the skills, rules and hooks that have problems.** It printed only what the server said about MCP
+  servers and tools, so a machine with a skill that runs a downloaded script was told "Nice and clean". Each file with an
+  open finding is listed with its place and its findings, and the last line counts them. Findings somebody accepted are not
+  listed, on a shared machine you see your own files only, and the exit code is as before.
+- **MCP calls and results from Windsurf are screened.** Windsurf sends the server, the tool, the arguments and the result
+  under names NoFly did not read, so a call was not seen as an MCP call and its result was never checked.
+- **A patch from OpenCode is screened as a write.** Its `apply_patch` tool was read as a call to a server named `apply`.
+- **Claude Code's company settings are found on Windows** where Claude Code keeps them now, in `C:\Program Files\ClaudeCode`.
+  The old folder in `ProgramData` is read only when the new one has no such file.
+- **`--agent` takes the names NoFly itself reports.** The scan reports `claude-code` and `factory`, and the dashboard tells
+  people to run `nofly install-hook --agent claude-code`, which answered "Unknown agent". Every command that takes
+  `--agent` (`install-hook`, `selftest`, `rules`, `mcp install`, `mcp-guard` and the hooks) now takes the reported name as
+  well as the short one, and so does `agent-identity register --for`. `trae` is named as an agent NoFly has no hook for,
+  and `nofly rules` finds GitHub Copilot when it is installed. An unknown name is still refused.
+- **One refused call is one record.** When the server took longer than a second to answer, the hook sent the report of a
+  call it had refused again later and the server counted it twice. Each report now carries its own id, so a server that
+  knows the id records it once.
+- **`nofly mcp-guard` screens a request a server puts inside its answer.** The MCP revision of 2026-07-28 lets a tool
+  result carry the form or the model prompt the client puts in front of the person (`inputRequests`), and the wrapper
+  read only requests the server sent on their own. The rules it already had now read those too, in the answer to any
+  call, in a task that waits for input and in the links of a "URL elicitation required" error: an answer that asks for
+  a password, hides a link's real host or carries an injected model prompt is withheld, and the call is told why. An
+  ordinary request for input passes unchanged.
+- **`nofly mcp-guard` screens the other two places the same revision moved.** Server instructions are screened in the
+  answer to `server/discover` as they are in `initialize`, and a tool result collected with `tasks/get` or
+  `tasks/result` as it is when the call answers directly.
+
 ## [0.3.68] - 2026-12-19
 
 ### Added
+- **`nofly scan` reports the AI assistants built into Brave and Opera.** Wherever a Brave profile exists, Brave Leo
+  is reported as a built-in browser assistant; on Linux the managed `BraveAIChatEnabled` policy in
+  `/etc/brave/policies/managed` is read, and Leo turned off by it is not reported. Wherever an Opera or Opera GX
+  profile exists, Opera AI (formerly Aria) is reported. Whether a person turned either assistant off in the browser's
+  own settings is not read.
+- **A self-hosted Plandex server is found as an AI service.** A compose service running the official
+  `plandexai/plandex-server` image is reported as Plandex Server, with its tag or digest, published ports and the
+  environment variable names it sets, never their values.
 - **`nofly scan` reports every coding agent configured to use an MCP server.** When Claude Desktop, Claude Code,
   Cursor or any other client configures the same server, the server is still one asset, and it now lists each client
   and the config file that names it, so the dashboard can show which agents can reach it.

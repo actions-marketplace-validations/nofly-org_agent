@@ -48,7 +48,9 @@ const COMMANDS = () => `${bold('COMMANDS')}
                 ${dim('matcher leaves uncovered. Exits non-zero when a call reaches no screen.')}
   ${cyan('provenance')}    Which changed files an AI agent wrote   ${dim('[--staged | --base main] [--trailer] [--fail-on-blocked] [--json]')}
   ${cyan('install-precommit')} Gate staged AI artifacts on git commit ${dim('[dir] [--force]  ·  --pre-receive for the un-skippable server-side hook')}
-  ${cyan('doctor')}        ${bold('Am I safe?')} Posture of this machine's AI setup ${dim('[--json]')}
+  ${cyan('doctor')}        ${bold('Am I safe?')} Posture of this machine's AI setup ${dim('[--json]  ·  --fix [--apply] [--agent <names>] [--project]  ·  --undo')}
+                ${dim('--fix previews safer settings for your coding agents, --apply makes the changes')}
+                ${dim('with a copy of every old file, and --undo puts them back.')}
   ${cyan('ledger')}        What each control on this machine has actually been shown to do ${dim('[--json]')}
                 ${dim('Installed is not proven: a control nothing has tested reads as untested here.')}
 
@@ -178,6 +180,33 @@ const WHY = () => `${bold('WHY')}  ${dim('- decide if a finding is real')}
   fixes. Use it when the gate flags something you think is a false positive.
 `;
 
+const DOCTOR = () => `${bold('DOCTOR --FIX')}  ${dim('- safer agent settings, with a preview and a way back')}
+  ${bold('nofly doctor --fix')} reads the settings of every coding agent on this machine and
+  prints the exact changes it would make. It changes nothing by itself:
+    ${dim('nofly doctor --fix')}                       preview every change
+    ${dim('nofly doctor --fix --apply')}               make them, and keep a copy of every old file
+    ${dim('nofly doctor --fix --agent claude,codex')}  only these agents ${dim('(the names a scan reports work too)')}
+    ${dim('nofly doctor --fix --project')}             the settings in the current folder as well
+    ${dim('nofly doctor --undo')}                      put the last fix back; again for the one before it
+  ${dim('--json')} prints the plan or the result instead.
+
+  What it changes: a rule that lets any shell command, any file change or a whole
+  cloud or cluster tool run without asking leaves the allow list, and moves to the
+  agent's "ask first" list where there is one and no narrower rule would then ask as
+  well. A mode that turns the approval prompt off goes back to the one that asks. A
+  switch that approves by itself is turned off. An agent with no NoFly hook gets one.
+  Narrow rules such as ${dim('Bash(npm test:*)')} stay, and so does everything else in the file:
+  comments, spacing and line ends included.
+
+  The old files of the last ten fixes are kept in ~/.nofly/doctor, readable only by
+  you, and never sent anywhere. ${bold('--undo')} leaves a file alone when it was edited since.
+  What NoFly leaves to you is listed with the reason: a file your organization
+  manages, a setting an application keeps in its own database, a file it cannot read
+  or write, a link that leads outside your home folder, and a setting whose asking
+  value NoFly could not confirm.
+  Exit 0 = nothing left to change, 1 = something is left, 3 = usage error.
+`;
+
 const INSTALL_PRECOMMIT = () => `${bold('INSTALL-PRECOMMIT')}
   ${bold('nofly install-precommit')} writes a ${dim('.git/hooks/pre-commit')} that runs
   ${bold('check --staged')}, so a risky MCP config / skill / rules file is caught before
@@ -292,6 +321,7 @@ const RUNTIME_FIREWALL = () => `${bold('RUNTIME FIREWALL (multi-agent)')}
     ${dim('gemini')} (Gemini CLI) · ${dim('codex')} (OpenAI Codex CLI) · ${dim('copilot')} (GitHub Copilot CLI) ·
     ${dim('cline')} (Cline) · ${dim('aider')} (Aider - no tool hooks, so it is routed through the LLM Guard proxy)
   e.g. ${dim('nofly install-hook --agent cursor,windsurf')} or ${dim('nofly install-hook --agent all')}.
+  The names a scan reports work too: ${dim('claude-code')} is ${dim('claude')} and ${dim('factory')} is ${dim('droid')}.
   Windsurf's post-hooks can flag/log but not withhold a result (vendor limit).
 
   ${bold('--managed')} (root or Administrator) installs the hooks machine-wide, where a
@@ -313,6 +343,12 @@ const RUNTIME_FIREWALL = () => `${bold('RUNTIME FIREWALL (multi-agent)')}
   identity / governance / flow engine, with a short timeout + a circuit breaker
   that skips a known-down backend. Fail-open by default (the local tier is still
   enforcing); NOFLY_GUARD_STRICT=1 to also fail-closed on the server tier.
+
+  ${bold('An emergency stop reaches those calls too.')} While it decides calls on-machine,
+  the guard asks the server at most every 20 seconds whether something stops this
+  session or it loaded a file your organization refused. The question carries the
+  session, machine, person and loaded file names - never the command. If the answer
+  is yes, every call goes to the server, which refuses it.
 
   ${bold('Skills (Claude Code).')} When the agent invokes a skill, the hook reads its
   SKILL.md (project .claude/skills, ~/.claude/skills or an installed plugin) plus
@@ -364,6 +400,10 @@ const ENV = () => `${bold('ENV')}
   NOFLY_MODEL_GUARD=0        Disable the model-load screen in the PreToolUse hook
   NOFLY_MODEL_CACHE=0        Disable the on-machine model-index verdict cache
   NOFLY_MODEL_CACHE_TTL_MS   Model-cache freshness window (default 7 days)
+  NOFLY_SCAN_USE=0           Do not read the agents' own history for how often each MCP server, skill, plugin,
+                              subagent and command was used. Names, counts and dates only are read out of it,
+                              never a prompt, an argument, a result or a file name
+  NOFLY_SCAN_USE_MS=20000    How long one scan may read that history (100-120000); past it the counts are a floor
   NOFLY_ALLOW_USER_NODE=1    Let a machine-wide schedule or managed hook run a Node or NoFly a normal user
                               can change (same as --allow-user-writable)
   NODE_USE_ENV_PROXY=1        Send the CLI's requests through HTTPS_PROXY / HTTP_PROXY, honouring NO_PROXY
@@ -377,6 +417,7 @@ export const HELP_DETAILS = {
   baseline: BASELINE_AND_SUPPRESSION,
   fix: FIX,
   why: WHY,
+  doctor: DOCTOR,
   'install-precommit': INSTALL_PRECOMMIT,
   'model-scan': MODEL_SCAN,
   'memory-scan': MEMORY_SCAN,
@@ -399,6 +440,7 @@ export const HELP_SECTIONS = [
   POLICY_AS_CODE,
   FIX,
   WHY,
+  DOCTOR,
   INSTALL_PRECOMMIT,
   MODEL_SCAN,
   MEMORY_SCAN,

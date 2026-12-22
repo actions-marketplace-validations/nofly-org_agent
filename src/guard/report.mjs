@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { gateMachine } from '../core/api-client.mjs';
 import { breakerOpen, breakerReset, breakerTrip, guardTimeoutMs } from '../core/circuit-breaker.mjs';
 import { detectEnv } from '../gate/environment.mjs';
@@ -42,6 +43,7 @@ export function buildGuardBody(norm, agent, clientDecision, clientReason) {
     tool_name: norm.tool_name,
     tool_input: norm.tool_input,
     ...(norm.mcp_gateway ? { mcp_gateway: norm.mcp_gateway } : {}),
+    ...(norm.mcp_servers?.length ? { mcp_servers: norm.mcp_servers } : {}),
     ...(resolved ? { resolved } : {}),
     cwd: norm.cwd,
     session_id: norm.session_id,
@@ -75,8 +77,9 @@ async function postReport(url, apiKey, agentId, body) {
   }
 }
 
-export async function reportGuardDecision(url, apiKey, agentId, body) {
+export async function reportGuardDecision(url, apiKey, agentId, decided) {
   if (!apiKey || !url) return;
+  const body = { report_id: randomUUID(), ...decided };
   if (breakerOpen()) {
     queueReport(url, agentId, body);
     return;
