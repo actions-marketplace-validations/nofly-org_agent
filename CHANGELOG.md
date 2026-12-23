@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.70] - 2026-12-23
+
 ### Changed
 - **Rules your organization writes see more of what an agent does.** When a live rule reads every call, the server now says
   so and the hook sends ordinary commands and edits too, instead of deciding them on the machine. Plain file reads stay on
