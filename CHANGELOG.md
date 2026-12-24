@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.71] - 2026-12-24
+
 ### Fixed
 - **A query on a Postgres server is not read as data sent out.** The name "Postgres" contains "post", so a query after a
   secret file was read was asked about offline.
