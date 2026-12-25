@@ -1,5 +1,5 @@
-// What a shell command does, read program by program: whether one of its statements deletes, overwrites,
-// publishes or shuts something down. Text that is only printed, searched for or written to a file is not an
+// What a shell command does, read program by program: whether one of its statements deletes, overwrites
+// or shuts something down. Text that is only printed, searched for or written to a file is not an
 // action, unless the same command also runs it.
 
 import { table } from '../../core/plain-map.mjs';
@@ -27,7 +27,6 @@ const CODE_FLAG_RE = /^(?:-[a-zA-Z]{0,4}[cepr]|-E|--eval|--print|--command|eval)
 const SQL_CLIENTS = set('psql mysql mariadb sqlite3 sqlite sqlcmd duckdb cockroach clickhouse clickhouse-client snowsql snow bq usql pgcli mycli litecli sqlplus isql trino presto beeline hive impala-shell cqlsh d1 invoke-sqlcmd');
 const CLOUDS = set('aws gcloud az gsutil bq heroku fly flyctl vercel netlify firebase doctl eksctl linode-cli hcloud ibmcloud oci wrangler supabase railway neon neonctl pscale s3cmd mc rclone b2 vault consul etcdctl nomad serverless sls sam cdk pulumi amplify copilot eb glab gh stripe auth0 okta render scw aliyun tccli atlas confluent doppler cf kops kind k3d minikube argocd flux velero kafka-topics rabbitmqadmin');
 const PACKAGERS = set('npm pnpm yarn bun');
-const PUBLISHERS = set('npm pnpm yarn bun cargo poetry uv hatch flit lerna changeset vsce ovsx dart flutter mvn gradle gradlew jsr deno pdm');
 
 // Programs that read, search, print, test, build or edit text. A word in their arguments is a name or a pattern.
 const READERS = set('cat bat less more head tail ls ll dir tree stat file wc sort uniq cut tr column nl tac rev diff colordiff cmp comm grep egrep fgrep zgrep rg ag ack jq yq sed man tldr help which where whereis type whatis apropos journalctl md5sum sha256sum shasum realpath dirname basename readlink du df strings hexdump xxd od');
@@ -131,7 +130,7 @@ function deletesFiles(args) {
 /** rimraf and del-cli are how a package script clears what its build made. */
 function clearsMore(args) {
   const targets = operandsOf(args).filter((t) => !t.startsWith('!'));
-  return !targets.length || !targets.every((t) => !t.includes('..') && (CACHE_RE.test(t) || BUILT_RE.test(t)));
+  return !targets.length || targets.some((t) => t.includes('..') || (!CACHE_RE.test(t) && !BUILT_RE.test(t) && /^(?:[/~$%\\]|[A-Za-z]:|(?:\.\/)?(?:\.|\*{1,2}(?:\/\*{1,2})*)?\/?$)/.test(t)));
 }
 
 function requestRemoves(args) {
@@ -182,8 +181,6 @@ function gitRemoves(args, run) {
   switch (sub) {
     case 'push':
       return !dry && (has('--force', '--force-with-lease', '--mirror', '--delete', '--prune') || cluster(rest, 'fd') || names.slice(1).some((n) => /^[+:]/.test(n)));
-    case 'reset': return has('--hard');
-    case 'clean': return !dry && !cluster(rest, 'n') && (cluster(rest, 'f') || has('--force'));
     case 'branch': return has('-D', '--delete') || cluster(rest, 'D') || (cluster(rest, 'd') && (has('--force') || cluster(rest, 'f')));
     case 'tag': return has('-d', '--delete');
     case 'rm': return !has('--cached') && !dry && (has('--force') || cluster(rest, 'f'));
@@ -217,7 +214,6 @@ function findRemoves(args, run) {
 function packageRemoves(exe, args) {
   const names = operandsOf(args);
   const sub = names[0] ?? '';
-  if (names.includes('publish') && (exe !== 'yarn' || names.includes('npm') || sub === 'publish') && !/^(?:run|run-script|add|install|i|why|view|info)$/.test(sub)) return !rehearsal(args);
   if (/^(?:unpublish|deprecate)$/.test(sub)) return !rehearsal(args);
   if (sub === 'token') return names[1] === 'revoke' || names[1] === 'delete';
   if (/^(?:run|run-script)$/.test(sub)) return actsBy(names[1] ?? '');
@@ -280,9 +276,8 @@ const PROGRAMS = table({
   shutdown: (a) => !a.includes('-c') && !a.includes('/a'), reboot: always, poweroff: always, halt: always, init: (a) => a[0] === '0' || a[0] === '6',
   systemctl: (a) => /^(?:poweroff|reboot|halt|rescue|emergency)$/.test(operandsOf(a)[0] ?? ''),
   userdel: always, groupdel: always, deluser: always, delgroup: always,
-  gem: (a) => (a[0] === 'push' || a[0] === 'yank'), twine: (a) => a[0] === 'upload', nuget: (a) => a[0] === 'push' || a[0] === 'delete',
+  gem: (a) => a[0] === 'yank', nuget: (a) => a[0] === 'delete',
   dotnet: (a) => (a[0] === 'nuget' && (a[1] === 'push' || a[1] === 'delete')) || (a[0] === 'ef' && a.includes('drop')),
-  'semantic-release': (a) => !rehearsal(a),
   prisma: (a) => (a[0] === 'migrate' && a[1] === 'reset') || a.includes('--force-reset') || a.includes('--accept-data-loss'),
   gsutil: (a) => { const sub = operandsOf(a)[0]; return sub === 'rm' || sub === 'rb' || (sub === 'rsync' && cluster(a, 'd')); },
   sqlfluff: () => false,
@@ -471,11 +466,10 @@ class Judge {
     if (exe.startsWith('mkfs') || exe.startsWith('newfs')) return true;
     if (INTERPRETERS.has(exe) || /^python[\d.]+$/.test(exe)) return this.interpreter(exe, words.slice(1), fed);
     if (SQL_CLIENTS.has(exe) && exe !== 'bq') return this.sql(args, fed, from);
-    if (exe === 'cargo') return /^(?:publish|yank)$/.test(operandsOf(args)[0] ?? '') && !rehearsal(args);
+    if (exe === 'cargo') return operandsOf(args)[0] === 'yank' && !rehearsal(args);
     if (exe === 'go') return args[0] === 'run' && args.slice(1).some((a) => actsBy(basename(a)));
     if (exe === 'mkdir' || READERS.has(exe) || QUIET.has(exe)) return false;
     if (PACKAGERS.has(exe)) return packageRemoves(exe, args);
-    if (PUBLISHERS.has(exe) && operandsOf(args).includes('publish')) return !rehearsal(args);
     return this.other(exe, args, fed);
   }
 
@@ -599,7 +593,7 @@ class Judge {
       if (args[i] === '-m' && /^py/.test(exe)) return this.run(words.slice(i + 1), fed);
       if (/^(?:deno|bun)$/.test(exe) && /^(?:run|test|task|x|install|add|remove|publish)$/.test(args[i]) && i === 0) {
         if (args[0] === 'run' || args[0] === 'x') continue;
-        return args[0] === 'task' ? actsBy(args[1] ?? '') : args[0] === 'publish' && !rehearsal(args);
+        return args[0] === 'task' ? actsBy(args[1] ?? '') : false;
       }
       const joined = /^--(?:eval|command|print)=/.exec(args[i]);
       if (joined && this.code(args[i].slice(joined[0].length))) return true;
@@ -636,7 +630,7 @@ class Judge {
 }
 
 /**
- * Judges a command. `acts` is true for one that removes, overwrites, publishes or stops something; `reached` holds
+ * Judges a command. `acts` is true for one that removes, overwrites or stops something; `reached` holds
  * the lines that name what it touches; `lines` the ones of programs that do more than read. Null when it cannot be read.
  */
 export function commandEffect(command, options = {}) {

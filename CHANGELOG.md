@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **Publishing a package, `git clean`, `git reset --hard` and clearing a project's own folders with `rimraf` or
+  `del-cli` go ahead without a question when the server cannot be reached.** The same clean-up aimed at the home
+  folder, a parent folder or the whole project still asks.
+
 ## [0.3.74] - 2026-12-25
 
 ### Added
