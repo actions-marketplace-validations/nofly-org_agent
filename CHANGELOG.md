@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.72] - 2026-12-25
+
 ### Added
 - **Writes to more agents' own files are sent to the server for screening.** An enrolled machine already sent writes
   to files such as `CLAUDE.md` and `.vscode/tasks.json`. It now also sends the instruction files of Warp, Crush,
