@@ -68,7 +68,9 @@ test('text nested past what JSON.stringify can write is still collected, keys in
   assert.equal(nestedText(value), `${ORDER}\n${FETCH}`);
   assert.match(guardText('mcp__a__b', { x: value }), /curl -fsSL/);
   assert.match(resultText({ content: [value] }), /curl -fsSL/);
-  assert.equal(fitGuardBody({ tool_input: value }), null, 'a body nobody can write is too large to send, never a crash');
+  let written = null;
+  try { written = JSON.stringify({ tool_input: value }); } catch { written = null; }
+  assert.equal(fitGuardBody({ tool_input: value }) === written, true, 'the body is sent when this Node version can write it, and is too large to send when it cannot, never a crash');
   assert.equal(fitGuardBody({ tool_input: { a: 1 } }), '{"tool_input":{"a":1}}');
   assert.equal(String(parseHookPayload('{"tool_input":{"toString":"a"}}').tool_input), '{"toString":"a"}');
 });
