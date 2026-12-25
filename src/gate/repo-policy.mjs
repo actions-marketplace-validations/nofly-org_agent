@@ -1,12 +1,14 @@
 import path from 'node:path';
 import { DEC_RANK } from './sast.mjs';
+import { parseJsonc } from '../core/jsonc.mjs';
 import { readRegularText } from '../core/safe-read.mjs';
+import { table } from '../core/plain-map.mjs';
 
 const MAX_REPO_FILE_BYTES = 1024 * 1024;
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-const SEV_THRESH = { none: 99, critical: 5, high: 4, medium: 3, low: 2, info: 1 };
+const SEV_THRESH = table({ none: 99, critical: 5, high: 4, medium: 3, low: 2, info: 1 });
 
 const SEV_RANK_LOCAL = { INFO: 1, LOW: 2, MEDIUM: 3, HIGH: 4, CRITICAL: 5 };
 
@@ -19,11 +21,12 @@ function parseSimpleYaml(text) {
     if (!line.trim() || line.trim().startsWith('#')) continue;
     const li = /^\s*-\s+(.*)$/.exec(line);
     if (li && key) { (Array.isArray(data[key]) ? data[key] : (data[key] = [])).push(unquote(li[1].trim())); continue; }
-    const kv = /^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(line);
+    const kv = /^(?:"([\w.-]+)"|'([\w.-]+)'|([\w.-]+))\s*:\s*(.*)$/.exec(line);
     if (!kv) continue;
-    key = UNSAFE_KEYS.has(kv[1]) ? null : kv[1];
+    const name = kv[1] ?? kv[2] ?? kv[3];
+    key = UNSAFE_KEYS.has(name) ? null : name;
     if (key === null) continue;
-    const v = kv[2].trim();
+    const v = kv[4].trim();
     data[key] = v === '' ? (data[key] ?? null) : v.startsWith('[') ? v.replace(/^\[|\]$/g, '').split(',').map((s) => unquote(s.trim())).filter(Boolean) : unquote(v);
   }
   return data;
@@ -51,8 +54,9 @@ export function loadRepoPolicy(root) {
 export function parseRepoPolicy(text, file) {
   if (typeof text !== 'string') return null;
   let raw;
-  if (file.endsWith('.json')) { try { raw = JSON.parse(text); } catch { return null; } }
-  else raw = parseSimpleYaml(text);
+  if (file.endsWith('.json')) { try { raw = parseJsonc(text); } catch { return null; } }
+  else raw = parseSimpleYaml(text.replace(/^\ufeff/, ''));
+  if (!raw || typeof raw !== 'object') return null;
   return {
     block: SEV_THRESH[String(raw.block || '').toLowerCase()] ?? SEV_RANK_LOCAL.CRITICAL,
     flag: SEV_THRESH[String(raw.flag || '').toLowerCase()] ?? SEV_RANK_LOCAL.HIGH,

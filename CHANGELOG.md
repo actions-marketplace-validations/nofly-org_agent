@@ -6,6 +6,56 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Writes to more agents' own files are sent to the server for screening.** An enrolled machine already sent writes
+  to files such as `CLAUDE.md` and `.vscode/tasks.json`. It now also sends the instruction files of Warp, Crush,
+  Replit, OpenClaw, Hermes, iFlow, Pi, Zencoder, Tabnine and Spec Kit, Codex command rules, settings of Kilo, Pi, Amp,
+  Vibe and Rovo Dev, worktree and environment set-up files, scheduled prompts and review bot settings.
+
+### Fixed
+- **Fewer false alarms on ordinary install and maintenance scripts.** Deleting an app's own subfolder
+  (`rm -rf "$ROOT/$APP/tls"`), emptying a folder the script just checked exists, and `eval "$(tool init)"` for a
+  program that prints its own shell set-up are no longer read as a protected-path delete or an eval of an unknown
+  string. The same commands on a system folder, the home folder or a command's raw output still are.
+- **Setting up a well-known shell tool is quiet offline.** `eval "$(rbenv init - zsh)"`, `eval "$(direnv hook bash)"`
+  and `eval "$(ssh-agent -s)" > /dev/null` are lines from those tools' own guides. A program NoFly does not know is
+  still named.
+- **A message a script only prints is no longer read as a command it runs.** `cat <<EOF` with nothing after it shows
+  its text, so a login message that says "to remove this page: rm -rf /etc/nginx/..." is quiet. The same text piped
+  to a shell, saved to a file, run through `$(...)` or placed after the closing word still counts.
+- **Making a public package signing key readable is no longer called exposing a private key.** `chmod a+r` on a file
+  in `/etc/apt/keyrings` or `/usr/share/keyrings` is how every apt install guide sets up a repository.
+- **A message that names a dangerous command is no longer read as that command.** The on-machine check refused
+  `git commit -m "Block curl ... | sh in the guard"`, and asked about pull request texts, `grep` patterns, `echo` lines
+  and sample events piped to a hook script that only mentioned a delete or a key file. Such text is now left out of the
+  command rules (the injection and secret checks still read it). Text that runs, or could be run, still counts: a live
+  `$(...)`, output piped to a shell or saved to a file, a function or alias named `git`, `rg --pre`.
+- `crontab -l` only lists the jobs, so it is no longer asked about as a high-consequence change.
+- **A one-line program that checks a port is no longer called a reverse shell.** Finding a free port, waiting for a
+  database or reading this machine's own address with `python3 -c`, `node -e`, `ruby -e` or `perl -e` was refused. A
+  program that reads what the other side sends, sends a file, or can start anything still is.
+- A temp folder made with `mktemp -d ... || echo "$DIR"` is scratch work when the fallback is a temp folder too.
+- **Filling a list by name is no longer called an eval of an unknown string.** `eval "$name=(\"\${items[@]}\")"` in a
+  function is quiet when every call of that function spells the name out. A name that comes from an argument, a file or
+  a command still counts.
+- A bare `.agent.md` is an instruction file and `name.agent.md` a custom agent, and loose notes under `.kiro/specs/`
+  are no longer read as instructions.
+- **Odd input no longer stops the on-machine check.** A command, server, key or setting named like a word JavaScript
+  objects already have (`constructor`, `toString`, `__proto__`) could crash the check or drop out of it. It is now read
+  like any other name, and so are payloads nested very deep and files that start with a byte-order mark. If the check
+  still fails on a call, the command rules look at that call once more before the hook gives up.
+- **Very long commands and files are screened faster.** Several readers slowed down sharply on hundreds of thousands of
+  characters of repeated text; they now take time in proportion to the length.
+- **A config file is graded the same however it is written.** Comments, trailing commas, quoted keys, escaped letters,
+  one-line YAML, commands folded over lines and front matter with quoted keys, tags or comments are now read as the
+  tool reads them. `.nofly/policy.json` may hold comments and trailing commas.
+- **Git settings from the tools' own setup guides are no longer called execution hooks.** `core.pager` and
+  `GIT_PAGER` with delta, diff-so-fancy, bat or less and their options, documented credential helpers
+  (`cache --timeout=3600`, `!gh auth git-credential`), aliases that chain Git commands and text filters, Git LFS and
+  other placeholder filters, hooks from the project's own folder, `ssh` with its own key, `MANPAGER`, `LESSOPEN` with
+  lesspipe and editors with display options are quiet. A setting that fetches something, hands its text to a shell or
+  another interpreter, or takes hooks or a config from a shared folder still counts.
+
 ## [0.3.71] - 2026-12-24
 
 ### Fixed

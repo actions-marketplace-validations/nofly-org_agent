@@ -1,6 +1,7 @@
 import { LLM_PROVIDERS } from '../commands/llm-proxy.mjs';
 import { bold, cyan, dim, green } from '../core/terminal.mjs';
 import { VERSION } from '../core/version.mjs';
+import { table } from '../core/plain-map.mjs';
 
 const BANNER = () => `
 ${bold(cyan('NoFly'))} ${dim('- adversarial assurance for AI agents · v' + VERSION)}
@@ -423,7 +424,7 @@ const ENV = () => `${bold('ENV')}
   NODE_EXTRA_CA_CERTS=<file>  Trust a company CA bundle, e.g. for a proxy that inspects HTTPS
 `;
 
-export const HELP_DETAILS = {
+export const HELP_DETAILS = table({
   gate: GATE,
   check: CHECK,
   baseline: BASELINE_AND_SUPPRESSION,
@@ -439,7 +440,7 @@ export const HELP_DETAILS = {
   'llm-proxy': LLM_PROXY,
   'install-hook': RUNTIME_FIREWALL,
   protect: RUNTIME_FIREWALL,
-};
+});
 
 export const HELP_SECTIONS = [
   BANNER,

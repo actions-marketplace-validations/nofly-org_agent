@@ -1,4 +1,5 @@
 import { parseYaml } from '../../core/yaml-lite.mjs';
+import { table } from '../../core/plain-map.mjs';
 
 export const AZURE_RAI_POLICY_RE = /Microsoft\.CognitiveServices\/accounts\/raiPolicies/i;
 
@@ -97,13 +98,13 @@ const NEMO_PROMPT_FOR                                                           
   { flow: /^llama guard check output$/i, task: () => 'llama_guard_check_output', vars: ['bot_response'] },
   { flow: /^content safety check (input|output) \$model\s*=\s*"?([\w.-]+)"?$/i, task: (m) => `content_safety_check_${m[1].toLowerCase()} $model=${m[2]}`, vars: [] },
 ];
-const VARS_FOR_TASK                           = {
+const VARS_FOR_TASK                           = table({
   self_check_input: ['user_input'],
   self_check_output: ['bot_response'],
   self_check_facts: ['response'],
   llama_guard_check_input: ['user_input'],
   llama_guard_check_output: ['bot_response'],
-};
+});
 const JAILBREAK_DEFAULTS                         = { length_per_perplexity_threshold: 89.79, prefix_suffix_perplexity_threshold: 1845.65 };
 
 function nemoDirection(rail        )                   {

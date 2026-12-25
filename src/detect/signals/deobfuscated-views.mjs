@@ -17,6 +17,7 @@ import {
   foldLetterlike,
 } from './encoded-payloads.mjs';
 import { looksLikeText } from './decoded-text.mjs';
+import { table } from '../../core/plain-map.mjs';
 
 const BASE64_BLOB_RE = /\b[A-Za-z0-9+/]{12,}={0,2}/g;
 
@@ -36,9 +37,9 @@ export function decodeBase64Payloads(text        )         {
   return out.join('\n');
 }
 
-const NAMED_ENTITIES                         = {
+const NAMED_ENTITIES                         = table({
   lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: ' ', sol: '/', colon: ':', period: '.',
-};
+});
 
 function decodeEntities(text        )         {
   if (!/(&#x?[0-9a-f]+;|&[a-z]+;|%[0-9a-f]{2})/i.test(text)) return '';

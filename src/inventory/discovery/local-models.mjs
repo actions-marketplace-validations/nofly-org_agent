@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLAT, userDirs } from './platform.mjs';
+import { table } from '../../core/plain-map.mjs';
 
 export const MAX_LOCAL_MODELS = 300;
 const MAX_JSON = 2 * 1024 * 1024;
 const MAX_BLOB_STATS = 4000;
 const MIN_WORKSPACE_MODEL_BYTES = 1024 * 1024;
 
-export const MODEL_FORMATS = {
+export const MODEL_FORMATS = table({
   gguf: { format: 'gguf', loadRunsCode: false },
   ggml: { format: 'ggml', loadRunsCode: false },
   safetensors: { format: 'safetensors', loadRunsCode: false },
@@ -24,7 +25,7 @@ export const MODEL_FORMATS = {
   h5: { format: 'keras-h5', loadRunsCode: 'lambda-layers' },
   keras: { format: 'keras', loadRunsCode: 'lambda-layers' },
   llamafile: { format: 'llamafile', loadRunsCode: 'executable' },
-};
+});
 
 const FORMAT_RUNS_CODE = Object.fromEntries(Object.values(MODEL_FORMATS).map((f) => [f.format, f.loadRunsCode]));
 

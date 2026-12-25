@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
+import { own, put } from '../../core/plain-map.mjs';
 import { parseYaml } from '../../core/yaml-lite.mjs';
 import { exists, firstExisting, readJson, readText } from './fs-read.mjs';
 import { userDirs } from './platform.mjs';
@@ -22,15 +23,14 @@ function parseIni(text) {
     const head = /^\[(.+)\]$/.exec(line);
     if (head) {
       section = head[1].trim();
-      out[section] = out[section] ?? {};
+      if (!own(out, section)) put(out, section, {});
       continue;
     }
     const eq = line.indexOf('=');
     if (eq < 0 || !section) continue;
     const key = line.slice(0, eq).trim();
     const value = safeValue(key, line.slice(eq + 1));
-    out[section] = out[section] ?? {};
-    out[section][key] = value;
+    put(own(out, section), key, value);
   }
   return out;
 }

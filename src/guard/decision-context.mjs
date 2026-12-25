@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CONFIG_DIR } from '../core/config.mjs';
+import { table } from '../core/plain-map.mjs';
 
 export const DECISION_CONTEXT_DIR = path.join(CONFIG_DIR, 'decision-context');
 export const MANIFEST_VERSION = 1;
@@ -51,7 +52,7 @@ const NET_VERBS = new Set([
 ]);
 const FETCH_VERBS = new Set(['curl', 'wget', 'http', 'https', 'xh', 'aria2c', 'invoke-webrequest', 'invoke-restmethod', 'iwr', 'irm', 'grpcurl', 'websocat']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'eval']);
-const SUB_NET = {
+const SUB_NET = table({
   git: /^(clone|fetch|pull|push|ls-remote|remote\s+update|submodule\s+(update|add|sync))\b/,
   npm: /^(install|i|add|ci|update|up|upgrade|view|v|info|show|search|exec|x|create|publish|audit|outdated|init\s+\S)/,
   pnpm: /^(install|i|add|update|up|upgrade|dlx|create|publish|audit|outdated|view|info)\b/,
@@ -84,7 +85,7 @@ const SUB_NET = {
   nerdctl: /^(pull|push|login|run|create|build)\b/,
   deno: /^(add|install)\b/,
   openssl: /^s_client\b/,
-};
+});
 const ARG_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--prefix', '--cwd', '--dir', '-w', '--workspace', '--filter', '--project']);
 
 const URL_RE = /\b(?:https?|wss?|ftp):\/\/([^\s/"'`<>\\?#]+)/gi;
@@ -139,7 +140,7 @@ function afterFlags(words) {
 
 const PY_NET = /\b(?:requests\.(?:get|post|put|patch|delete|head|request|Session)|urllib\.request|urlopen|urlretrieve|httpx\.|aiohttp|http\.client|socket\.(?:connect|create_connection))\b/;
 const JS_NET = /(?:\bfetch\s*\(|\baxios\b|\bgot\s*\(|\bhttps?\.(?:get|request)\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|\bundici\b|node-fetch)/;
-const NET_API = {
+const NET_API = table({
   python: PY_NET,
   python3: PY_NET,
   py: PY_NET,
@@ -153,7 +154,7 @@ const NET_API = {
   powershell: /\b(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm|Net\.WebClient|DownloadString)\b/i,
   rscript: /\b(?:download\.file|httr|curl_fetch)/,
   julia: /\b(?:HTTP\.(?:get|post|request)|Downloads\.download)\b/,
-};
+});
 
 function fetchesIn(verb, text) {
   const api = NET_API[verb];

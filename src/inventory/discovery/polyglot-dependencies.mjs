@@ -1,6 +1,7 @@
 import { readText, readTextTail } from './fs-read.mjs';
+import { own, table } from '../../core/plain-map.mjs';
 
-const MANIFEST_ECOSYSTEM = {
+const MANIFEST_ECOSYSTEM = table({
   'go.mod': 'go',
   'cargo.toml': 'cargo',
   'pom.xml': 'maven',
@@ -21,7 +22,7 @@ const MANIFEST_ECOSYSTEM = {
   'conanfile.txt': 'cpp',
   'conanfile.py': 'cpp',
   '.gitmodules': 'cpp',
-};
+});
 
 export function polyglotManifestText(file) {
   return /(?:^|[\\/])project\.pbxproj$/i.test(String(file)) ? readTextTail(file, 400_000) : readText(file, 200_000);
@@ -238,7 +239,7 @@ export function isPolyglotAi(eco, name) {
 }
 
 export function polyglotVectorInfo(eco, name) {
-  return POLYGLOT_VECTOR[eco]?.[canonicalPackage(eco, name)] ?? null;
+  return own(POLYGLOT_VECTOR[eco] ?? {}, canonicalPackage(eco, name)) ?? null;
 }
 
 export function isPolyglotMcpClient(eco, name) {

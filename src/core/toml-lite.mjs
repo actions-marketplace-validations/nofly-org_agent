@@ -1,3 +1,5 @@
+import { own, put } from './plain-map.mjs';
+
 const MAX_TOML_BYTES = 512 * 1024;
 const MAX_DEPTH = 32;
 const BARE_KEY = /[A-Za-z0-9_-]/;
@@ -25,10 +27,10 @@ export function readToml(text) {
 
   const opened = new Set();
   const child = (node, part) => {
-    if (isObj(node[part])) return node[part];
+    const held = own(node, part);
+    if (isObj(held)) return held;
     if (Object.hasOwn(node, part)) complete = false;
-    node[part] = {};
-    return node[part];
+    return put(node, part, {});
   };
 
   const locate = (container, name, start) => {
@@ -133,7 +135,6 @@ export function readToml(text) {
         if (i === start) fail();
         parts.push(s.slice(start, i));
       }
-      if (UNSAFE_KEYS.has(parts[parts.length - 1])) fail();
       skipSpace();
       if (s[i] !== '.') return parts;
       i++;
@@ -222,11 +223,12 @@ export function readToml(text) {
   }
 
   function assign(target, parts, v, start) {
+    if (target === root && UNSAFE_KEYS.has(parts[0])) fail();
     let node = target;
     for (const part of parts.slice(0, -1)) node = child(node, part);
     const last = parts[parts.length - 1];
     if (Object.hasOwn(node, last)) complete = false;
-    node[last] = v;
+    put(node, last, v);
     locate(node, last, start);
   }
 
@@ -237,22 +239,29 @@ export function readToml(text) {
     const parts = key();
     if (s[i] !== ']' || (array && s[i + 1] !== ']')) fail();
     i += array ? 2 : 1;
+    if (UNSAFE_KEYS.has(parts[0])) fail();
     const inBlock = !!block && parts.length > block.parts.length && block.parts.every((part, n) => part === parts[n]);
     if (!inBlock) block = null;
     let node = root;
     for (const part of parts.slice(0, -1)) {
-      node = Array.isArray(node[part]) ? node[part][node[part].length - 1] ?? node : child(node, part);
-      if (!isObj(node)) fail();
+      const held = own(node, part);
+      if (!Array.isArray(held)) {
+        node = child(node, part);
+        continue;
+      }
+      if (!isObj(held.at(-1))) complete = false;
+      node = held.findLast(isObj) ?? node;
     }
     const last = parts[parts.length - 1];
     if (array) {
-      if (!Array.isArray(node[last])) {
+      let list = own(node, last);
+      if (!Array.isArray(list)) {
         if (Object.hasOwn(node, last)) complete = false;
-        node[last] = [];
+        list = put(node, last, []);
       }
       const entry = {};
-      node[last].push(entry);
-      if (!inBlock) block = { list: node[last], index: node[last].length - 1, from, parts };
+      list.push(entry);
+      if (!inBlock) block = { list, index: list.length - 1, from, parts };
       return entry;
     }
     const named = child(node, last);
@@ -289,6 +298,7 @@ export function readToml(text) {
       if (!(error instanceof TomlError)) throw error;
       complete = false;
       i = statement;
+      if (s[i] === '[') table = {};
       toLineEnd();
     }
   }

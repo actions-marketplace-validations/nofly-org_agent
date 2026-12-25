@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CONFIG_DIR } from '../core/config.mjs';
+import { jsonText } from '../core/nested-text.mjs';
 import { readRegularText } from '../core/safe-read.mjs';
 import { egressHost } from '../detect/signals/egress.mjs';
 import { DANGEROUS_SHELL, matchesShellSignal } from '../detect/signals/shell.mjs';
@@ -112,13 +113,7 @@ export function actionOf(tool, input) {
   const isShell = SHELL_TOOLS_RE.test(String(tool ?? ''));
   const url = typeof input?.url === 'string' ? input.url : undefined;
   if (isShell) return { tool, isShell, command: shellCommandOf(input), url };
-  let args;
-  try {
-    args = JSON.stringify(input ?? {}).slice(0, 20_000);
-  } catch {
-    args = '';
-  }
-  return { tool, isShell, args, url };
+  return { tool, isShell, args: jsonText(input ?? {}).slice(0, 20_000), url };
 }
 
 function fetchesUntrusted(action) {

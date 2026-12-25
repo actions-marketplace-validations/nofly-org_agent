@@ -55,8 +55,20 @@ function foldScalar(style, parts) {
   return style === '>' ? body.replace(/([^\n])\n(?=[^\n])/g, '$1 ') : body;
 }
 
+const TAG_OR_ANCHOR_RE = /^(?:[!&][^\s,[\]{}"']*\s+)+/;
+const WHOLE_QUOTED_RE = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')(?=\s+#|\s*$)/;
+const KEY_LINE_RE = /^(?:"([\w.-]+)"|'([\w.-]+)'|([\w.-]+))\s*:\s*(.*)$/;
+
+function writtenValue(raw) {
+  const v = raw.trim().replace(TAG_OR_ANCHOR_RE, '');
+  if (v[0] === '"' || v[0] === "'") return WHOLE_QUOTED_RE.exec(v)?.[0] ?? v;
+  return v.replace(/(?:^|\s)#.*$/, '').trimEnd();
+}
+
+export const FRONTMATTER_OPEN_RE = /^\uFEFF?---[^\S\n]*\n/;
+
 export function frontmatter(text) {
-  const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text || '');
+  const m = /^\uFEFF?---[^\S\n]*\n([\s\S]*?)\r?\n---/.exec(text || '');
   if (!m) return {};
   const data = {};
   let key = null;
@@ -72,12 +84,13 @@ export function frontmatter(text) {
     flush();
     if (!raw.trim() || raw.trim().startsWith('#')) continue;
     const li = /^\s*-\s+(.*)$/.exec(raw);
-    if (li && key) { (Array.isArray(data[key]) ? data[key] : (data[key] = [])).push(unquote(li[1].trim())); continue; }
-    const kv = /^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(raw);
+    if (li && key) { (Array.isArray(data[key]) ? data[key] : (data[key] = [])).push(unquote(writtenValue(li[1]))); continue; }
+    const kv = KEY_LINE_RE.exec(raw);
     if (!kv) continue;
-    key = UNSAFE_KEYS.has(kv[1]) ? null : kv[1];
+    const name = kv[1] ?? kv[2] ?? kv[3];
+    key = UNSAFE_KEYS.has(name) ? null : name;
     if (key === null) continue;
-    const val = kv[2].trim();
+    const val = writtenValue(kv[4]);
     if (val === '') data[key] = data[key] ?? null;
     else if (BLOCK_SCALAR_RE.test(val)) { data[key] = ''; scalar = { key, style: val, parts: [] }; }
     else { data[key] = scalarValue(val); scalar = { key, style: 'plain', parts: [val] }; }

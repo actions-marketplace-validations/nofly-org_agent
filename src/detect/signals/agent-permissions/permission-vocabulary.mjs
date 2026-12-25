@@ -1,4 +1,5 @@
 import { normalizePath } from './settings-json.mjs';
+import { table } from '../../../core/plain-map.mjs';
 
 export const norm = (k        ) => String(k).toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -208,12 +209,12 @@ export function eachEntry(ctx, value, visit) {
 
 export const show = (v     ) => (typeof v === 'string' ? `"${v}"` : JSON.stringify(v));
 
-export const TOOL_ALIAS                         = {
+export const TOOL_ALIAS                         = table({
   terminal: 'Bash', shell: 'Bash', bash: 'Bash', runshellcommand: 'Bash', executebash: 'Bash', launchprocess: 'Bash', command: 'Bash',
   edit: 'Edit', editfile: 'Edit', write: 'Write', writefile: 'Write', fswrite: 'Write', filesystem: 'Write',
   read: 'Read', readfile: 'Read', fsread: 'Read', webfetch: 'WebFetch', fetch: 'WebFetch', web: 'WebFetch', websearch: 'WebSearch', searchweb: 'WebSearch',
   all: '*', '': '*', mcp: 'Mcp', useaws: 'use_aws',
-};
+});
 
 export function aliasTool(name        )                {
   const n = norm(name);

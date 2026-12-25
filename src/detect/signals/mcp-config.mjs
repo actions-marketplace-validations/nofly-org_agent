@@ -7,6 +7,7 @@ import { SECRET_PATTERNS, isPlaceholderSecret } from './secrets.mjs';
 import { isEncryptedValue, isSecretReference } from './secret-scanner.mjs';
 import { parseLooseToml } from '../../inventory/grant-extract.mjs';
 import { parseYaml } from '../../core/yaml-lite.mjs';
+import { put } from '../../core/plain-map.mjs';
 import { parseJsonc } from '../../core/jsonc.mjs';
 import { hostOf, isLocalHost, registryHostClass, registrySwaps } from './registry-hosts.mjs';
 
@@ -23,7 +24,7 @@ export function parseConfigDoc(text, path = '') {
   if (/\.toml$/i.test(path)) return parseLooseToml(text);
   if (/\.ya?ml$/i.test(path)) return parseYaml(text);
   if (/\.md$/i.test(path)) {
-    const fm = /^﻿?[ \t]*---\r?\n([\s\S]{0,20000}?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+    const fm = /^﻿?[ \t]*---[ \t]*\r?\n([\s\S]{0,20000}?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
     return fm ? parseYaml(fm[1]) : null;
   }
   try { return parseJsonc(text); } catch { /* fall through */ }
@@ -38,7 +39,7 @@ function asMap(v) {
   if (isObj(v)) return v;
   if (Array.isArray(v) && v.some((x) => isObj(x) && typeof x.name === 'string')) {
     const out = {};
-    for (const x of v.slice(0, MAX_SERVERS)) if (isObj(x) && typeof x.name === 'string') out[x.name] = x;
+    for (const x of v.slice(0, MAX_SERVERS)) if (isObj(x) && typeof x.name === 'string') put(out, x.name, x);
     return out;
   }
   return null;
@@ -69,7 +70,7 @@ export function findMcpServerMap(json) {
       for (const [name, entry] of Object.entries(m)) {
         if (!isObj(entry)) continue;
         const base = projectPath.replace(/\\/g, '/').split('/').filter(Boolean).pop() || projectPath;
-        merged[name in merged ? `${name} (${base})` : name] = { ...entry, __scope: projectPath };
+        put(merged, Object.hasOwn(merged, name) ? `${name} (${base})` : name, { ...entry, __scope: projectPath });
         added++;
       }
     }
@@ -1237,7 +1238,7 @@ function maskArgs(args, command = null) {
 function maskBlock(block, header) {
   if (!isObj(block)) return block;
   const out = {};
-  for (const [k, v] of Object.entries(block)) out[k] = typeof v === 'string' ? maskSecretValue(v, { key: k, header }) : v;
+  for (const [k, v] of Object.entries(block)) put(out, k, typeof v === 'string' ? maskSecretValue(v, { key: k, header }) : v);
   return out;
 }
 

@@ -91,7 +91,7 @@ function claude(ctx) {
     { servers: read(path.join(system, 'managed-settings.json'))?.managedMcpServers },
     { servers: project?.mcpServers, trust: sure ? 'yes' : 'maybe' },
     { servers: at(start)?.mcpServers, trust: 'no' },
-    ...(sure ? [{ servers: Object.assign({}, ...shared.reverse()), trust: claudeApproval(ctx, folder, project) }] : shared.map((servers) => ({ servers, trust: 'maybe' }))),
+    ...(sure ? [{ servers: Object.fromEntries(shared.reverse().flatMap((servers) => Object.entries(servers ?? {}))), trust: claudeApproval(ctx, folder, project) }] : shared.map((servers) => ({ servers, trust: 'maybe' }))),
     { servers: user?.mcpServers },
     ...claudePlugins(ctx, folder),
   ];

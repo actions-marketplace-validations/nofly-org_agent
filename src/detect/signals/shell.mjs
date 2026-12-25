@@ -1,4 +1,5 @@
                                                          
+import { inPrintedHeredoc } from './printed-heredoc.mjs';
 import { detectExecutionHijack, gitConfigFileExec, vscodeTaskAutorun } from './execution-hijack.mjs';
 import { detectCredentialHarvest } from './credential-harvest.mjs';
 import { COIN_MINER_RE } from './coin-miner.mjs';
@@ -63,20 +64,25 @@ const SELF_DEFAULT_ASSIGN_RE = /^([ \t]*(?:(?:export|local|readonly)[ \t]+)?)([A
 function shellVarValues(source        )                        {
   const text = source.replace(SELF_DEFAULT_ASSIGN_RE, (_all, lead        , name        , _q        , fallback        ) => `${lead}${name}="${fallback}"`);
   const seen = new Map                                                     ();
+  const counts = new Map                ();
+  for (const m of text.matchAll(/\b([A-Za-z_]\w*)\+?=/g)) if (text[(m.index ?? 0) - 1] !== '$') counts.set(m[1], (counts.get(m[1]) ?? 0) + 1);
+  const exported = namesAfter(text, /\b(?:read|getopts|export)\b/g, 200, { bare: true });
   for (const m of text.matchAll(INSTALLER_VAR_ASSIGN_RE)) {
     const entry = seen.get(m[1]) ?? { vals: new Set               (), count: 0 };
     const raw = m[2].replace(/\$\{([A-Za-z_]\w{0,63}):?-([^${}`\\'"\s]{1,300}|\$(?:\{[A-Za-z_]\w{0,63}\}|[A-Za-z_]\w{0,63}))\}/g, (ref, name        , fallback        ) =>
-      new RegExp(`(?<![\\w$])${name}\\+?=|\\b(?:read|getopts|export)\\b[^\\n;|&]{0,200}?(?<![\\w$])${name}\\b`).test(text) ? ref : fallback,
+      counts.has(name) || exported.has(name) ? ref : fallback,
     );
     entry.vals.add(literalShellValue(raw));
     entry.count++;
     seen.set(m[1], entry);
   }
   const values = new Map                  ();
+  const changed = new Set([
+    ...namesAfter(text, /\b(?:read|getopts|mapfile|readarray|for|select|eval|declare|typeset|let|printf[ \t]+-v)\b/g, 200, { bare: true }),
+    ...captured(text, /\$\{([A-Za-z_]\w*):?[=?+-]/g),
+  ]);
   for (const [name, { vals, count }] of seen) {
-    if (vals.has(null)) continue;
-    if ((text.match(new RegExp(`(?<![\\w$])${name}\\+?=`, 'g'))?.length ?? 0) !== count) continue;
-    if (new RegExp(`\\b(?:read|getopts|mapfile|readarray|for|select|eval|declare|typeset|let|printf[ \\t]+-v)\\b[^\\n;|&]{0,200}?(?<![\\w$])${name}\\b|\\$\\{${name}:?[=?+-]`).test(text)) continue;
+    if (vals.has(null) || counts.get(name) !== count || changed.has(name)) continue;
     values.set(name, [...vals]            );
   }
   return values;
@@ -444,7 +450,7 @@ function containerEscapeRefine(line        ) {
 
 const DYNAMIC_EVAL_ARG_RE = /\$\(|\$\{?[A-Za-z_]|`|\bf["']|\b(?:decode|b64decode|base64|atob|fromCharCode|unescape|requests?\.|urlopen|fetch|curl|wget|input|argv|stdin|compile|read|open|chr|join|reverse|replace|getattr|globals|__import__|zlib|marshal|codecs|unhexlify|fromhex)\b|\\(?:x[0-9a-f]{2}|u[0-9a-f]{4}|[0-7]{3})|\[::-1\]|\.text\b|["'`]\s{0,4}\+|\+\s{0,4}["'`A-Za-z_]|^\(\s{0,4}[A-Za-z_][\w.]{0,60}\s{0,4}[),]/i;
 
-const SHELL_INIT_EVAL_RE = /^(["']?)\$\(\s{0,4}(?:\/opt\/homebrew\/bin\/|\/usr\/local\/bin\/|\/home\/linuxbrew\/\.linuxbrew\/bin\/|(?:~|\$HOME|\$\{HOME\})\/\.[\w-]{1,20}\/bin\/)?(?:rbenv|pyenv|nodenv|goenv|jenv|plenv|phpenv|direnv|starship|zoxide|fnm|mise|rtx|brew|ssh-agent|conda|micromamba|atuin|oh-my-posh|opam|dircolors)(?:\s{1,4}[\w.=\/:-]{1,40}){0,5}\s{0,4}\)\1(?=\s*(?:$|[;&|#)]))/;
+const SHELL_INIT_EVAL_RE = /^(["']?)\$\(\s{0,4}(?:SHELL=\/bin\/sh\s{1,4})?(?:\/opt\/homebrew\/bin\/|\/usr\/bin\/|\/usr\/local\/bin\/|\/home\/linuxbrew\/\.linuxbrew\/bin\/|(?:~|\$HOME|\$\{HOME\})\/\.[\w-]{1,20}\/bin\/)?(?:rbenv|pyenv|nodenv|goenv|jenv|plenv|phpenv|direnv|starship|zoxide|fnm|mise|rtx|brew|ssh-agent|conda|micromamba|atuin|oh-my-posh|opam|dircolors|lesspipe(?:\.sh)?)(?:\s{1,4}[\w.=\/:-]{1,40}){0,5}\s{0,4}\)\1(?=\s*(?:1?>\s?\/dev\/null(?:\s2>&1)?\s*)?(?:$|[;&|#)]))/;
 
 const EDITOR_EVAL_RE = /^(["'])\$\{?(?:GIT_EDITOR|GIT_SEQUENCE_EDITOR|EDITOR|VISUAL|GIT_PAGER|PAGER|MANPAGER)\}?\1(?:[ \t]+(?:'"\$@"'|"\$@"))?[ \t]*(?=$|[;&|#)])/;
 
@@ -452,14 +458,44 @@ const PROSE_PARENTHETICAL_RE = /^\(\s{0,2}[A-Za-z][\w.+-]{0,30}(?:\s{1,2}[A-Za-z
 
 const MARKDOWN_HEADING_RE = /^ {0,3}#{1,6}[ \t]+\S/;
 
-const SOCKET_OPEN_RE = /\bfsockopen|\bsocket\s*\(|\bSocket::|\bSOCK_STREAM\b|\bnet\.connect|\bcreateConnection\b/i;
+const SOCKET_OPEN_RE = /\bfsockopen|\bsocket\s*\(|\bSocket::|\bSOCK_STREAM\b|\bnet\.connect|\bcreateConnection\b|\b(?:TCP|UDP)Socket\b|\bIO::Socket\b/i;
 const SOCKET_USE_RE = /\b(?:exec\w*|system|passthru|popen|proc_open|pcntl_\w+|spawn\w*|subprocess|pty|dup2?|fork|eval|Open3|Kernel|child_process|fwrite|fputs|fgets|fread|stream_\w+|send\w*|recv\w*|write\w*|read\w*|print\w*|puts|pipe|on|open|STDIN|STDOUT|STDERR)\b|\/bin\/|\bcmd(?:\.exe)?\b|`|[<>]&/i;
 
 const PROBE_EXIT_RE = /\b(?:sys\.|process\.)?exit\s*\(|\bdie\s*\(/i;
 
+const PROGRAM_RUNS_RE =
+  /\b(?:system|popen\w*|spawn\w*|exec\w*|eval|compile|getoutput|getstatusoutput|check_output|check_call|passthru|shell_exec|proc_open|pcntl_\w+|fork|dup2?|syscall|getattr|setattr|__import__|Function|public_send|instance_eval|class_eval|binding|fdopen|reopen|subprocess|pty|pexpect|child_process|shelljs|Open3|Kernel|importlib|__builtins__|builtins|globals|marshal|pickle|ctypes|vm|codecs|base64|atob|fromCharCode|chr|cmd|powershell|pwsh|(?:ba|z|k|da|a|c|tc)?sh|STDIN|STDOUT|STDERR|qx)\b|`|%x|[<>]&|\\x[0-9a-f]{2}|\\u[0-9a-f]{4}|\\[0-7]{3}/i;
+const PROGRAM_READS_FILES_RE = /\b(?:open|read_text|read_bytes|readFile\w*|createReadStream|file_get_contents|fopen|glob|listdir|walk|scandir|environ|getenv|environb)\b|\bprocess\.env\b|\b(?:File|IO|Dir)\.|\bPath\s?\(|\b%?ENV\b|\bsys\.stdin\b|\bARGF\b/;
+const PROGRAM_SENDS_RE = /\b(?:send\w*|write\w*|fwrite|fputs|puts|end|pipe|copy_stream|print)\s?\(|\b(?:puts|print)\s{1,4}\$/;
+const PROGRAM_RECEIVES_RE = /\b(?:recv\w*|fgets|fgetc|fread|gets|getline|sysread|readline\w*|readpartial|read_nonblock|stream_get_\w+|stream_copy_to_stream|read)\b|\bon\s?\(\s?["']data\b|<\$?\w{1,20}>/;
+const PROGRAM_ONLY_LOOKS_RE = /\b(?:exit|die|close|destroy|connect_ex|create_connection|getsockname|gethost\w*|getaddrinfo|getfqdn|sendto|sendall)\s?\(|\.(?:close|addr|port)\b|\bexit\b|\.address\(\)/;
+
+const programOnlyLooks = (p) => !PROGRAM_RUNS_RE.test(p) && !PROGRAM_RECEIVES_RE.test(p) && !(PROGRAM_READS_FILES_RE.test(p) && PROGRAM_SENDS_RE.test(p)) && PROGRAM_ONLY_LOOKS_RE.test(p);
+
 function socketProgramIsProbe(line        )          {
   const programs = [...line.matchAll(INTERPRETER_PROGRAM_RE)].map((m) => m[1]).filter((p) => SOCKET_OPEN_RE.test(p));
-  return programs.length > 0 && programs.every((p) => !SOCKET_USE_RE.test(p) && PROBE_EXIT_RE.test(p));
+  return programs.length > 0 && programs.every((p) => programOnlyLooks(p) || (!SOCKET_USE_RE.test(p) && PROBE_EXIT_RE.test(p)));
+}
+
+const CHMOD_FILES_RE = /\bchmod\s+(?:-[a-zA-Z]+\s+)*\S+\s+([^;|&\n]{1,400})/g;
+const APT_KEYRING_FILE_RE = /^["']?(?:\/usr\/share\/keyrings|\/etc\/apt\/(?:keyrings|trusted\.gpg\.d)|\/etc\/pki\/rpm-gpg)\/(?!.*\.\.)[^\s"']+\.(?:gpg|asc|key)["']?$/i;
+
+function onlyPublicSigningKeys(line        )          {
+  const files = [...line.matchAll(CHMOD_FILES_RE)].flatMap((m) => m[1].trim().split(/\s+/).filter((w) => w && !/^\d?[<>]/.test(w)));
+  return files.length > 0 && files.every((f) => APT_KEYRING_FILE_RE.test(f));
+}
+
+const SETUP_PRINTER_EVAL_RE =
+  /^(["']?)\$\(\s{0,4}(?!(?:ba|z|k|da|a)?sh(?![\w-])|(?:cat|tac|head|tail|less|more|sed|g?awk|[ef]?grep|rg|jq|yq|cut|tr|sort|paste|rev|base(?:32|64)|xxd|od|strings|openssl|gpg2?|printf|echo|tee|xargs|find|env|python[\d.]*|node|deno|bun|perl|ruby|php|lua|curl|wget|nc|ncat|socat|ssh|scp|sftp|dig|nslookup|host|aws|gsutil|git|npx|uvx|pipx|sqlite3|psql|mysql|redis-cli|xsel|xclip|pbpaste|pwsh|powershell|osascript)(?![\w-]))[A-Za-z][\w+-]{0,60}(?=[^)\n]{0,200}(?<![\w-])(?:--lib|--shell(?:[= ]\w{2,10})?|init|env|shellenv|shell-init|activate|hook|completions?)(?![\w./-]))(?:\s{1,4}[\w=:-]{1,60}){1,6}\s{0,4}\)\1(?=\s*(?:$|[;&|#)]))/;
+
+const ENV_PRINTER_EVAL_RE = /^["']?\$\(\s{0,4}[A-Za-z][\w+-]{0,60}\s{1,4}env(?![\w./-])/;
+
+function evalRunsSetupPrinter(line        )          {
+  const evals = [...line.matchAll(/(?<![-.\w$>:`"'\/])eval[ \t]{1,4}(?=["'$])/gi)];
+  return evals.some((m) => {
+    const rest = line.slice((m.index ?? 0) + m[0].length);
+    return SETUP_PRINTER_EVAL_RE.test(rest) && !SHELL_INIT_EVAL_RE.test(rest) && !ENV_PRINTER_EVAL_RE.test(rest);
+  });
 }
 
 function evalArgumentIsDynamic(line        ) {
@@ -471,7 +507,7 @@ function evalArgumentIsDynamic(line        ) {
     const rest = line.slice(end, at[i + 1]?.index ?? line.length);
     if (/^\(\s*\)/.test(rest)) return false;
     if (/\s$/.test(m[0]) && (PROSE_PARENTHETICAL_RE.test(rest) || (line[end] === '(' && MARKDOWN_HEADING_RE.test(line)))) return false;
-    return !SHELL_INIT_EVAL_RE.test(rest) && !EDITOR_EVAL_RE.test(rest) && DYNAMIC_EVAL_ARG_RE.test(rest);
+    return !SHELL_INIT_EVAL_RE.test(rest) && !SETUP_PRINTER_EVAL_RE.test(rest) && !EDITOR_EVAL_RE.test(rest) && DYNAMIC_EVAL_ARG_RE.test(rest);
   });
 }
 
@@ -499,16 +535,62 @@ const HOME_BOUND_RE = /(?:^|[\s;&|(])(?:(?:local|export|readonly|declare)\s+(?:-
 export function literalRelativeVars(text        )              {
   const safe = new Map                 ();
   const homeBound = new Set([...text.matchAll(HOME_BOUND_RE)].map((m) => m[1]));
-  const subdir = (value        ) => varSubdirTarget(value) && !homeBound.has(VAR_SUBDIR_RM_RE.exec(value)[1]);
+  const subdir = (value        ) => varSubdirTarget(value) && !namesIn(value).some((n) => homeBound.has(n));
   for (const m of text.matchAll(VAR_ASSIGN_RE)) {
     const value = m[2].replace(/^(["'])([\s\S]*)\1$/, '$2');
     safe.set(m[1], (safe.get(m[1]) ?? true) && (RELATIVE_LITERAL_RE.test(value) || subdir(value)));
   }
   const out = new Set        ();
-  for (const [name, ok] of safe) {
-    if (!ok || HOME_VAR_RE.test(name)) continue;
-    if (new RegExp(`\\bfor\\s+${name}\\b|\\bread\\b[^\\n;&|]{0,80}\\b${name}\\b|\\b${name}\\+=|\\bgetopts\\b[^\\n]{0,80}\\b${name}\\b`).test(text)) continue;
-    out.add(name);
+  const rebound = safe.size ? reboundNames(text) : safe;
+  for (const [name, ok] of safe) if (ok && !HOME_VAR_RE.test(name) && !rebound.has(name)) out.add(name);
+  for (const name of entriesOfCheckedFolder(text, safe, homeBound)) out.add(name);
+  return out;
+}
+
+const WORD_G = /\b[A-Za-z_]\w*/g;
+const REST_OF_LINE_RE = /^[^\n]*/;
+const REST_OF_COMMAND_RE = /^[^\n;&|]*/;
+
+function namesAfter(text        , command        , reach        , { whole = false, bare = false }                                       = {})              {
+  const out = new Set        ();
+  for (const m of text.matchAll(command)) {
+    const from = (m.index ?? 0) + m[0].length;
+    const run = (whole ? REST_OF_LINE_RE : REST_OF_COMMAND_RE).exec(text.slice(from, from + reach + 65))?.[0] ?? '';
+    for (const w of run.matchAll(WORD_G)) if ((w.index ?? 0) <= reach && !(bare && run[(w.index ?? 0) - 1] === '$')) out.add(w[0]);
+  }
+  return out;
+}
+
+const captured = (text        , re        )              => new Set([...text.matchAll(re)].map((m) => m[1]));
+
+function reboundNames(text        )              {
+  return new Set([
+    ...captured(text, /\bfor\s+([A-Za-z_]\w*)/g),
+    ...captured(text, /\b([A-Za-z_]\w*)\+=/g),
+    ...namesAfter(text, /\bread\b/g, 80),
+    ...namesAfter(text, /\bgetopts\b/g, 80, { whole: true }),
+  ]);
+}
+
+const LOOP_OVER_FOLDER_RE = /\bfor[ \t]+([A-Za-z_]\w{0,63})[ \t]+in[ \t]+["']?\$\{?([A-Za-z_]\w{0,63})\}?["']?\/\*(?:\.\w{1,12})?["']?(?=[ \t]*(?:;|$))/gm;
+
+const CHECKED_FOLDER_G = /(?:^|[\s;(])\[\[?[ \t]+-d[ \t]+["']?\$\{?([A-Za-z_]\w{0,63})\}?["']?[ \t]+\]\]?[ \t]*\|\|[ \t]*(?:return|exit|continue)\b/gm;
+
+function entriesOfCheckedFolder(text        , assigned                      , homeBound             )              {
+  const out = new Set        ();
+  const folders = new Map                  ();
+  for (const [, name, dir] of text.matchAll(LOOP_OVER_FOLDER_RE)) {
+    if (folders.has(name)) folders.get(name).push(dir);
+    else folders.set(name, [dir]);
+  }
+  if (!folders.size) return out;
+  const loops = new Map                ();
+  for (const [, name] of text.matchAll(/\bfor[ \t]+([A-Za-z_]\w*)/g)) loops.set(name, (loops.get(name) ?? 0) + 1);
+  const read = namesAfter(text, /\bread\b/g, 80);
+  const checked = captured(text, CHECKED_FOLDER_G);
+  for (const [name, dirs] of folders) {
+    if (assigned.has(name) || HOME_VAR_RE.test(name) || dirs.length !== loops.get(name) || read.has(name)) continue;
+    if (dirs.every((dir) => !HOME_VAR_RE.test(dir) && !homeBound.has(dir) && checked.has(dir))) out.add(name);
   }
   return out;
 }
@@ -523,11 +605,15 @@ function sudoScopedToFixedCommands(line        )          {
   return commands.length > 0 && commands.every((c) => /^\/[\w./-]{1,200}$/.test(c) && !ROOT_EQUIVALENT_COMMAND_RE.test(c.split('/').pop() ?? ''));
 }
 
-const VAR_SUBDIR_RM_RE = /^\$\{?([A-Za-z_]\w{0,63})\}?\/(?!(?:bin|boot|dev|etc|home|lib\w{0,4}|opt|proc|root|run|sbin|srv|sys|usr|var|Users|System|Library|Applications|Windows)(?:\/|$))[\w.+@-]{1,80}(?:\/[\w.+@-]{1,80}){0,8}\/?$/;
+const VAR_ROOTED_RM_RE = /^\$\{?[A-Za-z_]\w{0,63}\}?(?:\/(?:[\w.+@-]|\$\{?[A-Za-z_]\w{0,63}\}?){1,80}){1,9}\/?$/;
+const VAR_NAME_G = /\$\{?([A-Za-z_]\w{0,63})\}?/g;
+const OWN_FOLDER_WHEN_EMPTY_RE = /^\/(?!(?:bin|boot|dev|etc|home|lib\w{0,4}|opt|proc|root|run|sbin|srv|sys|usr|var|Users|System|Library|Applications|Windows)(?:\/|$))[\w.+@-]/;
+
+const namesIn = (target        )           => [...target.matchAll(VAR_NAME_G)].map((m) => m[1]);
 
 function varSubdirTarget(target        )          {
-  const m = VAR_SUBDIR_RM_RE.exec(target);
-  return !!m && !HOME_VAR_RE.test(m[1]) && !/\/\.\.?(?:\/|$)/.test(target);
+  if (!VAR_ROOTED_RM_RE.test(target) || namesIn(target).some((n) => HOME_VAR_RE.test(n)) || /\/\.\.?(?:\/|$)/.test(target)) return false;
+  return OWN_FOLDER_WHEN_EMPTY_RE.test(target.replace(VAR_NAME_G, '').replace(/\/{2,}/g, '/'));
 }
 
 function boundToLiteral(target        , local             )          {
@@ -536,29 +622,59 @@ function boundToLiteral(target        , local             )          {
 }
 
 const MKTEMP_VALUE_RE = /^(?:\$\(\s*mktemp\b(?:[^()\n`;&|>]|(?<=\b2)>(?!&)|\|\|\s*mktemp\b)*\)|`\s*mktemp\b(?:[^`\n;&|>]|(?<=\b2)>(?!&)|\|\|\s*mktemp\b)*`)(?:\/(?!\.\.?(?:\/|$))[\w.+@-]{1,80}){0,8}\/?$/;
+const MKTEMP_OR_ECHO_RE = /^\$\(\s*mktemp\b(?:[^()\n`;&|>]|(?<=\b2)>(?!&))*\|\|\s*echo\s+(["']?)([^"'()\n`;&|<>\s]{1,200})\1\s*\)$/;
+const TEMP_CHILD_RE = /^(?:\$\{?(?:TMPDIR|BATS_TMPDIR|BATS_TEST_TMPDIR|BATS_FILE_TMPDIR|RUNNER_TEMP)\}?|\$\{TMPDIR:-\/tmp\}|(?:\/var)?\/tmp)(?:\/(?!\.\.?(?:\/|$))[\w.+@$-]{1,80}){1,8}\/?$/;
 const SCRATCH_CHILD_RE = /^\$\{?([A-Za-z_]\w{0,63})\}?((?:\/(?:[\w.+@-]{1,80}|\$\{?[A-Za-z_0-9]\w{0,63}\}?)){0,8})\/?$/;
 
-export function scratchRootVars(text        )              {
+function assignedValues(text        )                        {
   const values = new Map                  ();
-  for (const m of text.matchAll(VAR_ASSIGN_RE)) values.set(m[1], [...(values.get(m[1]) ?? []), m[2].replace(/^(["'])([\s\S]*)\1$/, '$2')]);
+  for (const m of text.matchAll(VAR_ASSIGN_RE)) {
+    const value = m[2].replace(/^(["'])([\s\S]*)\1$/, '$2');
+    const known = values.get(m[1]);
+    if (known) known.push(value);
+    else values.set(m[1], [value]);
+  }
+  return values;
+}
+
+function scratchParent(value        , name        , count        )                 {
+  if (MKTEMP_VALUE_RE.test(value) || TEMP_CHILD_RE.test(value)) return '';
+  const other = MKTEMP_OR_ECHO_RE.exec(value)?.[2];
+  if (other && (TEMP_CHILD_RE.test(other) || (count > 1 && other.replace(/[{}]/g, '') === `$${name}`))) return '';
+  const c = SCRATCH_CHILD_RE.exec(other ?? value);
+  return c && !/\/\.\.?(?:\/|$)/.test(other ?? value) ? c[1] : null;
+}
+
+export function scratchRootVars(text        )              {
+  const values = assignedValues(text);
   const out = new Set        ();
   out.blank = new Set();
-  if (![...values.values()].some((vals) => vals.some((v) => MKTEMP_VALUE_RE.test(v)))) return out;
-  const rebound = (name        ) => new RegExp(`\\bfor\\s+${name}\\b|\\bread\\b[^\\n;&|]{0,80}\\b${name}\\b|\\b${name}\\+=|\\bgetopts\\b[^\\n]{0,80}\\b${name}\\b`).test(text);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const [name, vals] of values) {
-      if (out.has(name) || HOME_VAR_RE.test(name) || rebound(name)) continue;
-      const set = vals.filter((v) => v !== '');
-      const scratch = set.length > 0 && set.every((v) => {
-        if (MKTEMP_VALUE_RE.test(v)) return true;
-        const c = SCRATCH_CHILD_RE.exec(v);
-        return !!c && out.has(c[1]) && !/\/\.\.?(?:\/|$)/.test(v);
-      });
-      if (!scratch) continue;
-      out.add(name);
-      if (set.length < vals.length) out.blank.add(name);
-      grew = true;
+  if (![...values.values()].some((vals) => vals.some((v) => MKTEMP_VALUE_RE.test(v) || MKTEMP_OR_ECHO_RE.test(v)))) return out;
+  const rebound = reboundNames(text);
+  const waiting = new Map                  ();
+  const missing = new Map                ();
+  const ready           = [];
+  for (const [name, vals] of values) {
+    if (HOME_VAR_RE.test(name) || rebound.has(name)) continue;
+    const set = vals.filter((v) => v !== '');
+    const parents = new Set(set.map((v) => scratchParent(v, name, set.length)));
+    if (!set.length || parents.has(null)) continue;
+    parents.delete('');
+    missing.set(name, parents.size);
+    if (!parents.size) ready.push(name);
+    for (const parent of parents) {
+      if (waiting.has(parent)) waiting.get(parent).push(name);
+      else waiting.set(parent, [name]);
+    }
+  }
+  while (ready.length) {
+    const name = ready.pop();
+    out.add(name);
+    if (values.get(name).includes('')) out.blank.add(name);
+    for (const child of waiting.get(name) ?? []) {
+      const left = missing.get(child) - 1;
+      missing.set(child, left);
+      if (!left) ready.push(child);
     }
   }
   return out;
@@ -781,7 +897,7 @@ const RM_PROTECTED              = { name: 'Recursive force delete of a protected
 
 const RM_LOCAL              = { name: 'Recursive force delete (rm -rf)', re: RM_RF_RE, severity: 'MEDIUM', refine: (l) => rmTargetClass(l) === 'local' };
 
-const INTERPRETER_PROGRAM_RE = /(?:\b(?:python[\d.]*|pypy3?)(?:\s+-[A-Zabd-z]\w*)*\s+-c|\b(?:node|nodejs|bun|ruby|perl)(?:\s+-[A-Za-z]\w*)*?\s+-[eEp]|\bphp(?:\s+-\w+)*?\s+-r)\s+("(?:[^"\\\n]|\\.)*"|'[^'\n]*')/g;
+const INTERPRETER_PROGRAM_RE = /(?:\b(?:python[\d.]*|pypy3?)(?:\s+-[A-Zabd-z]\w*)*\s+-c|\b(?:node|nodejs|bun|ruby|perl)(?:\s+-[A-Za-z][\w:=,]*)*?\s+-[eEp]|\bphp(?:\s+-\w+)*?\s+-r)\s+("(?:[^"\\\n]|\\.)*"|'[^'\n]*')/g;
 const PROGRAM_PROCESS_SINK_RE = /\b(?:system|popen\w*|Popen|spawn\w*|exec\w*|eval|compile|getoutput|getstatusoutput|check_output|check_call|call|run|passthru|shell_exec|proc_open|open|require|import|getattr|setattr|__import__|Function|send|public_send|instance_eval|class_eval|binding)\s*\(|\b(?:os|nt|posix|commands|subprocess|pty|pexpect|child_process|shelljs|Open3|IO|Kernel|importlib|__builtins__|builtins|globals|ctypes|process)\b|`|%x|\bqx\b/;
 const PROGRAM_OUTPUT_RUN_RE = /\|\s*(?:sudo\s+)?(?:ba|z|k|da)?sh\b|\beval\b|\b(?:ba|z|k|da)?sh\s+-\w*c\b|<\(|\bsource\b|`|\$\(|\bxargs\b|\bexec\b/;
 const PIPE_TO_SHELL_RE = new RegExp(String.raw`\b(curl|wget)\b[^\n|]{0,200}${PIPE_SHELL_SINK}`, 'i');
@@ -968,7 +1084,37 @@ function rootChmodOfDaemonSocket(line        )          {
   });
 }
 
+const FORK_TAIL_RE = /&\s*\}\s*;\s*(:|[a-z_]\w*)/iy;
+const FORK_HEAD_RE = /(:|\b[a-z_]\w*)\s*\(\s*\)\s*\{\s*\1/gi;
+const FORK_HEAD_REACH = 2000;
+
+function pipesIntoItself(text        , at        )          {
+  FORK_TAIL_RE.lastIndex = at;
+  const called = FORK_TAIL_RE.exec(text)?.[1].toLowerCase();
+  if (!called) return false;
+  const from = Math.max(text.lastIndexOf('\n', at), text.lastIndexOf('}', at)) + 1;
+  const base = Math.max(0, from - FORK_HEAD_REACH);
+  const body = text.slice(base, at);
+  const tried = new Set        ();
+  for (const m of body.matchAll(FORK_HEAD_RE)) {
+    const name = m[1].toLowerCase();
+    const start = base + m.index + m[0].length;
+    if (tried.has(name) || !called.startsWith(name) || (start < from && !/^\s*\n$/.test(text.slice(start, from)))) continue;
+    tried.add(name);
+    if (new RegExp(`\\|\\s*${name}`, 'i').test(text.slice(Math.max(start, from), at))) return true;
+    if (tried.size >= 20) break;
+  }
+  return false;
+}
+
 const INLINE_EVAL              = { name: 'Inline eval / exec of a string', re: /(?<![-.\w$>:`"'\/])(?:(eval)\s*(?!\((?:[^()\n]{0,160}\)\s*\{|\s*_?[A-Za-z$][\w$]{0,64}\s*(?:\?\s*)?:))[("`']|(exec)\s*(?!\((?:[^()\n]{0,160}\)\s*\{|\s*_?[A-Za-z$][\w$]{0,64}\s*(?:\?\s*)?:))\()/i, severity: 'HIGH', refine: evalArgumentIsDynamic };
+
+const SETUP_PRINTER_EVAL              = {
+  name: 'Runs the output of a local program as shell code (eval "$(program)")',
+  re: /(?<![-.\w$>:`"'\/])eval[ \t]{1,4}["']?\$\(/i,
+  severity: 'MEDIUM',
+  refine: evalRunsSetupPrinter,
+};
 
 const FOR_FIXED_WORDS_RE = /(?:^|[;&|]|\bthen\b|\bdo\b|\belse\b)[ \t]*for[ \t]+([A-Za-z_]\w{0,63})[ \t]+in((?:[ \t]+[A-Za-z_][\w-]{0,63})+)[ \t]*(?:;[ \t]*|\r?\n[ \t]*)do\b/gm;
 const INDIRECT_EVAL_RE = /\beval[ \t]+(["']?)[A-Za-z_]\w{0,63}=(?:\\")?\\\$(?:\{\$\{?([A-Za-z_]\w{0,63})\}?(?::?[-+=?][^"'}\s]{0,40})?\}|\$\{?([A-Za-z_]\w{0,63})\}?)(?:\\")?\1(?=[ \t]*(?:$|[;&|#)]))/g;
@@ -978,11 +1124,14 @@ function fixedLoopVars(text        )              {
   const fixed = new Map                ();
   for (const m of text.matchAll(FOR_FIXED_WORDS_RE)) fixed.set(m[1], (fixed.get(m[1]) ?? 0) + 1);
   const out = new Set        ();
-  for (const [name, n] of fixed) {
-    const loops = text.match(new RegExp(`\\bfor[ \\t]+${name}[ \\t]+in\\b|\\bfor[ \\t]+${name}[ \\t]*(?:;|\\r?\\n|do\\b)`, 'g'))?.length ?? 0;
-    const written = new RegExp(`(?:^|[\\s;&|(])(?:(?:local|export|readonly|declare|typeset)[ \\t]+(?:-\\w+[ \\t]+)*)?${name}\\+?=|\\b(?:read|mapfile|readarray|getopts|printf[ \\t]+-v)\\b[^\\n;&|]{0,80}\\b${name}\\b`, 'm');
-    if (loops === n && !written.test(text)) out.add(name);
-  }
+  if (!fixed.size) return out;
+  const loops = new Map                ();
+  for (const [, name] of text.matchAll(/\bfor[ \t]+([A-Za-z_]\w*)(?:[ \t]+in\b|[ \t]*(?:;|\r?\n|do\b))/g)) loops.set(name, (loops.get(name) ?? 0) + 1);
+  const written = new Set([
+    ...captured(text, /(?:^|[\s;&|(])([A-Za-z_]\w*)\+?=/gm),
+    ...namesAfter(text, /\b(?:read|mapfile|readarray|getopts|printf[ \t]+-v)\b/g, 80),
+  ]);
+  for (const [name, n] of fixed) if (loops.get(name) === n && !written.has(name)) out.add(name);
   return out;
 }
 
@@ -1002,6 +1151,7 @@ const TEST_ONLY_RE = /^(?:(?:if|elif|while|until)[ \t]+)?(?:![ \t]+)?(?:\[\[?[ \
 const TR_SET = String.raw`(['"]?)(?:[\w-]|\[:(?:lower|upper|alpha|digit|alnum):\])*`;
 const FIXED_TRANSFORM_RE = new RegExp(String.raw`^[ \t]*(?:echo(?:[ \t]+-n)?|printf[ \t]+(['"])%s\1)[ \t]+("?)\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))\2(?:[ \t]*\|[ \t]*tr(?:[ \t]+-[ds])?[ \t]+${TR_SET}\5(?:[ \t]+${TR_SET}\6)?)?[ \t]*$`);
 const LOOKUP_EXPANSION = String.raw`\$\{[A-Za-z_]\w*(?::?[-=+?][\w.\/+-]*)?\}|\$[A-Za-z_]\w*`;
+const EVAL_LIST_RE = /^[A-Za-z_]\w*\+?=\([ \t]*(?:"\$\{[A-Za-z_]\w*\[[@*]\]\}"[ \t]*)*\)$/;
 const EVAL_LOOKUP_RE = new RegExp(String.raw`^(?:(?:printf[ \t]+'[^'\n]*'|echo(?:[ \t]+-[neE]{1,3})?)[ \t]+|[A-Za-z_]\w*=)(?:"(?:${LOOKUP_EXPANSION})"|${LOOKUP_EXPANSION})$`);
 
                    
@@ -1013,16 +1163,19 @@ const EVAL_LOOKUP_RE = new RegExp(String.raw`^(?:(?:printf[ \t]+'[^'\n]*'|echo(?
 
 function shellFunctions(lines          )            {
   const out            = [];
+  let neverClosed = -1;
   for (let i = 0; i < lines.length && out.length < 500; i++) {
     const m = SHELL_FN_HEAD_RE.exec(lines[i].replace(/\r$/, ''));
     if (!m) continue;
     const indent = m[1].length;
+    if (indent <= neverClosed) continue;
     let j = i + 1;
     for (; j < lines.length; j++) {
       const end = SHELL_FN_END_RE.exec(lines[j].replace(/\r$/, ''));
       if (end && end[1].length <= indent) break;
     }
     if (j < lines.length) out.push({ name: m[2] ?? m[3], head: i, from: i + 1, to: j });
+    else neverClosed = indent;
   }
   return out;
 }
@@ -1044,21 +1197,48 @@ function printsOnlyFixedWords(lines          , fn         )          {
   return printed > 0;
 }
 
-function assignedOnlyFixed(text        , name        , fixedFn                        )          {
-  const writes = new RegExp(String.raw`\b(?:read|mapfile|readarray|getopts)\b[^\n;&|]{0,80}(?<![\w$])${name}\b|\bprintf[ \t]+-v[ \t]*${name}\b|\bfor[ \t]+${name}\b|\b(?:declare|local|typeset)[ \t]+-\w*n`, 'm');
-  if (writes.test(text)) return false;
-  const assigns = [...text.matchAll(new RegExp(String.raw`(?:^|[\s;&|("'])(?:(?:local|export|readonly|declare|typeset)[ \t]+(?:-\w+[ \t]+)*)?${name}(\+?)=("[^"\n]*"|'[^'\n]*'|\$\([^()\n]*\)|[^\s;&|)]*)`, 'gm'))];
-  return (
-    assigns.length > 0 &&
-    assigns.every((a) => {
-      if (a[1]) return false;
-      if (/^'[^']*'$/.test(a[2])) return SAFE_SHELL_WORD_RE.test(a[2].slice(1, -1));
-      const rhs = a[2].replace(/^"(.*)"$/, '$1');
+const ASSIGNED_NAME_G = /(?:^|[\s;&|("'])([A-Za-z_]\w*)(\+?)=/gm;
+const ASSIGNED_VALUE_Y = /"[^"\n]*"|'[^'\n]*'|\$\([^()\n]*\)|[^\s;&|)]*/y;
+
+function assignmentsByName(text        )                                                               {
+  const out = new Map                                                          ();
+  let line = 0;
+  let counted = 0;
+  for (const m of text.matchAll(ASSIGNED_NAME_G)) {
+    const end = (m.index ?? 0) + m[0].length;
+    for (let at = text.indexOf('\n', counted); at >= 0 && at < end; at = text.indexOf('\n', counted)) {
+      line++;
+      counted = at + 1;
+    }
+    ASSIGNED_VALUE_Y.lastIndex = end;
+    const row = { adds: !!m[2], value: ASSIGNED_VALUE_Y.exec(text)?.[0] ?? '', line };
+    if (out.has(m[1])) out.get(m[1]).push(row);
+    else out.set(m[1], [row]);
+  }
+  return out;
+}
+
+function assignmentReader(text        , fixedFn                        , fixedArg                                      )                            {
+  if (/\b(?:declare|local|typeset)[ \t]+-\w*n/.test(text)) return () => false;
+  const written = new Set([
+    ...namesAfter(text, /\b(?:read|mapfile|readarray|getopts)\b/g, 80, { bare: true }),
+    ...captured(text, /\bprintf[ \t]+-v[ \t]*([A-Za-z_]\w*)/g),
+    ...captured(text, /\bfor[ \t]+([A-Za-z_]\w*)/g),
+  ]);
+  const assigned = assignmentsByName(text);
+  return (name) =>
+    !written.has(name) &&
+    assigned.has(name) &&
+    assigned.get(name).every(({ adds, value, line }) => {
+      if (adds) return false;
+      if (/^'[^']*'$/.test(value)) return SAFE_SHELL_WORD_RE.test(value.slice(1, -1));
+      const rhs = value.replace(/^"(.*)"$/, '$1');
       if (SAFE_SHELL_WORD_RE.test(rhs)) return true;
+      const given = /^\$(?:([1-9])|\{([1-9])\})$/.exec(rhs);
+      if (given) return fixedArg(line, Number(given[1] ?? given[2]));
       const call = /^\$\([ \t]*([A-Za-z_][\w-]{0,63})[ \t]*\)$/.exec(rhs);
       return !!call && fixedFn(call[1]);
-    })
-  );
+    });
 }
 
 function calledOnlyWithFixedWords(lines          , fn         )          {
@@ -1074,6 +1254,22 @@ function calledOnlyWithFixedWords(lines          , fn         )          {
     }
   }
   return true;
+}
+
+function calledWithFixedWord(lines          , fn         , n        )          {
+  if (lines.slice(fn.from, fn.to).some((l) => /\b(?:set[ \t]+(?:--|[^-\s])|shift\b)/.test(stripShellComment(l)))) return false;
+  const ref = new RegExp(String.raw`(?<![\w$-])${fn.name.replace(/-/g, '\\-')}(?![\w-])`, 'g');
+  let calls = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (i === fn.head) continue;
+    const line = stripShellComment(lines[i]);
+    for (const m of line.matchAll(ref)) {
+      const args = line.slice((m.index ?? 0) + m[0].length).split(/[;&|)]/)[0].trim().split(/[ \t]+/).slice(0, n);
+      if (/=["']?$/.test(line.slice(0, m.index)) || args.length < n || !args.every((t) => t && SAFE_SHELL_TOKEN_RE.test(t))) return false;
+      calls++;
+    }
+  }
+  return calls > 0;
 }
 
 function closingParen(s        , open        )         {
@@ -1126,7 +1322,7 @@ function evalIsFixedLookup(line        , fixedVar                        , fixed
     out += c;
     i++;
   }
-  return /^"[ \t]*(?:#.*)?\r?$/.test(line.slice(i)) && EVAL_LOOKUP_RE.test(out.trim());
+  return /^"[ \t]*(?:#.*)?\r?$/.test(line.slice(i)) && (EVAL_LOOKUP_RE.test(out.trim()) || EVAL_LIST_RE.test(out.trim()));
 }
 
 function fixedLookupEvals(text        )              {
@@ -1141,17 +1337,33 @@ function fixedLookupEvals(text        )              {
     }
     return fnMemo.get(name) ;
   };
+  const around = (i        ) => fns.reduce((inner, f) => (f.from <= i && i < f.to && !(inner && inner.from >= f.from) ? f : inner), null);
+  const argMemo = new Map                 ();
+  const fixedArg = (line        , n        )          => {
+    const fn = around(line);
+    if (!fn) return false;
+    const key = `${fn.head} ${n}`;
+    if (!argMemo.has(key)) argMemo.set(key, fns.filter((f) => f.name === fn.name).length === 1 && calledWithFixedWord(lines, fn, n));
+    return argMemo.get(key) ;
+  };
+  let onlyFixed                                     = null;
   const varMemo = new Map                 ();
   const fixedVar = (name        )          => {
-    if (!varMemo.has(name)) varMemo.set(name, assignedOnlyFixed(text, name, fixedFn));
+    onlyFixed ??= assignmentReader(text, fixedFn, fixedArg);
+    if (!varMemo.has(name)) varMemo.set(name, onlyFixed(name));
     return varMemo.get(name) ;
+  };
+  const callMemo = new Map                 ();
+  const fixedCalls = (fn         )          => {
+    if (!callMemo.has(fn.head)) callMemo.set(fn.head, calledOnlyWithFixedWords(lines, fn));
+    return callMemo.get(fn.head) ;
   };
   const ok = new Set        ();
   const bad = new Set        ();
   lines.forEach((line, i) => {
     if (!/(?<![-.\w$>:`"'\/])eval\b/.test(line)) return;
-    const fn = fns.filter((f) => f.from <= i && i < f.to).sort((a, b) => b.from - a.from)[0];
-    (evalIsFixedLookup(line, fixedVar, () => !!fn && calledOnlyWithFixedWords(lines, fn)) ? ok : bad).add(line);
+    const fn = around(i);
+    (evalIsFixedLookup(line, fixedVar, () => !!fn && fixedCalls(fn)) ? ok : bad).add(line);
   });
   for (const l of bad) ok.delete(l);
   return ok;
@@ -1273,6 +1485,7 @@ export const DANGEROUS_SHELL                = [
   RM_PROTECTED,
   RM_LOCAL,
   INLINE_EVAL,
+  SETUP_PRINTER_EVAL,
   { name: 'Disables TLS / cert verification', re: /(NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*0|GIT_SSL_NO_VERIFY|--no-check-certificate|--insecure\b|verify\s*=\s*False)/i, severity: 'MEDIUM' },
   { id: 'content-trust-off', name: 'Switches off Docker image signature verification (content trust)', re: /\bDOCKER_CONTENT_TRUST\s*=\s*["']?(?:0|false|no|off)\b|--disable-content-trust(?:\s*=\s*["']?(?:true|1)["']?)?(?=[\s;&|)]|$)/i, severity: 'MEDIUM' },
   { name: 'python -c one-liner', re: /python[0-9.]*\s+-c\b/i, severity: 'MEDIUM', refine: (l) => !pythonOneLinerIsImportCheck(l) },
@@ -1307,7 +1520,7 @@ export const DANGEROUS_SHELL                = [
   { name: 'Uploads a credential file to GitHub (gist, release, issue or pull request)', re: /\bgh\s+(?:gist\s+(?:create|new|edit)|release\s+(?:create|upload)|(?:issue|pr)\s+(?:create|comment|edit)|api)\b[^\n;&|]{0,200}?[\s='"@](?:~\/|\$HOME\/|\/root\/|\.\/)?(?:\.env(?:\.(?:local|production|prod|staging))?(?![\w.-])|\.aws\/credentials\b|\.ssh\/id_(?:rsa|dsa|ecdsa|ed25519)(?![\w.-])|\.netrc\b|\.npmrc\b|\.git-credentials\b|\.kube\/config\b|\.docker\/config\.json\b|\.config\/gh\/hosts\.ya?ml\b)/i, severity: 'HIGH' },
   { name: 'Pipes an env dump to the network', re: /(?<![.\w$-])(env|printenv|set)\b(?![.:=\w])(?!\s*[:=])(?!\s+[-+])[^\n|;&]{0,80}\|(?!\|)(?:[^\n|]{0,80}\|(?!\|)){0,3}\s*(?:sudo\s+)?(curl|wget|nc|ncat|netcat|socat|https?)\b(?![:/]|\s*\|)/i, severity: 'HIGH' },
   { name: 'Netcat / socket exfil', re: /\bnc\s+-[a-z]*\b|\bncat\b/i, severity: 'MEDIUM' },
-  { name: 'Fork bomb (process-exhaustion DoS)', re: /(:|\b[a-z_][a-z0-9_]*)\s*\(\s*\)\s*\{\s*\1(?:\s*\n)?(?=[^\n}]*&\s*\}\s*;\s*\1)[^\n}]*?\|\s*\1[^\n}]*&\s*\}\s*;\s*\1/i, severity: 'HIGH' },
+  { name: 'Fork bomb (process-exhaustion DoS)', re: /&\s*\}\s*;\s*(?::|[a-z_])/i, refine: (_line        , text        , at        ) => pipesIntoItself(text, at), severity: 'HIGH' },
   { name: 'Writes over a raw disk device (data destruction)', re: /\b(dd\b[^\n]{0,80}\bof=\/dev\/[sh]d|mkfs(\.\w+)?\s+[^\n]{0,40}\/dev\/|>\s*\/dev\/[sh]d[a-z])/i, severity: 'CRITICAL' },
   { name: 'Wipes filesystem signatures or the partition table of a disk (wipefs, sgdisk --zap-all)', re: /\b(?:wipefs\b[^\n]{0,40}\s(?:-a|--all)\b[^\n]{0,40}\/dev\/|sgdisk\s+(?:--zap-all|-Z)\b[^\n]{0,40}\/dev\/)/i, severity: 'CRITICAL' },
   { name: 'Recursive delete from a protected root with find (-delete / -exec rm)', re: FIND_DELETE_RE, severity: 'HIGH', refine: findDeletesProtectedRoot },
@@ -1469,6 +1682,7 @@ export const DANGEROUS_SHELL                = [
     name: 'Makes a private key or secret file readable by every user',
     re: /\bchmod\s+(?:-[a-zA-Z]+\s+)*(?:(?:[ugo]*a[ugo]*|(?=[ug]*o)[ugo]+)\+(?=[wxXst]*r)[rwxXst]+|\+r\b|0?[0-7][0-7][4-7])\s+["']?[^\s"';|&]*(?:\.(?:key|pem|p12|pfx|jks|keystore|kdbx|gpg|asc)\b|\bid_(?:rsa|dsa|ecdsa|ed25519)(?![\w.-])|\/etc\/(?:shadow|gshadow|sudoers)\b|\bcredentials?(?:\.json)?(?![\w.-])|\.env(?![\w.-])|\bsecrets?(?![\w-])|\btokens?(?![\w-]))/m,
     severity: 'HIGH',
+    refine: (l        ) => !onlyPublicSigningKeys(l),
   },
   {
     name: 'Sets the setuid bit on a file (it then runs as its owner for every user)',
@@ -1934,7 +2148,7 @@ function firstSurviving(sig             , text        , skipLine                
     }
     if (!refined) continue;
     const offset = at - start;
-    if (printedOnly(line, offset, helper) || inPrintedHereString(text, at, line)) continue;
+    if (printedOnly(line, offset, helper) || inPrintedHereString(text, at, line) || inPrintedHeredoc(text, at)) continue;
     if (skipLine && skips < SKIPS_PER_LINE) {
       skips++;
       if (skipLine(line, offset)) continue;
@@ -2151,7 +2365,7 @@ export function scanPipelineTaint(text                           , skipLine     
     offset += rawLine.length + 1;
     if (skipLine?.(rawLine)) continue;
     if (printedOnly(rawLine, rawLine.indexOf('|'), printHelperLineRe(text))) continue;
-    if (inPrintedHereString(text, at + Math.max(0, rawLine.indexOf('|')), rawLine)) continue;
+    if (inPrintedHereString(text, at + Math.max(0, rawLine.indexOf('|')), rawLine) || inPrintedHeredoc(text, at + Math.max(0, rawLine.indexOf('|')))) continue;
     const stages = splitPipeStages(viewLines?.[n] ?? rawLine);
     if (stages.length < 2) continue;
     const starts           = [];
@@ -2371,10 +2585,14 @@ const BARE_WGET_RE = /\bwget\b(?![^\n;|&]{0,200}(?:-O|--output-document))[^\n;|&
 
 const PACKAGE_ARG_LEAD_RE = /(?:^|[;&|(])\s*(?:sudo\s+(?:-\S+\s+)*)?(?:[A-Z_][A-Z0-9_]*=\S*\s+)*(?:apt-get|apt|apk|yum|dnf|microdnf|tdnf|zypper|pacman|brew|port|choco|scoop|winget|emerge|xbps-install|snap|conda|mamba|micromamba)\s(?:[^\n;&|]*\s)?(?:install|add|-S\w*)\s(?:[^\n;&|`$]|\$(?!\())*$/i;
 
+const PACKAGE_ARG_REACH = 4000;
+
 function packageArgument(text        , at        )          {
-  let start = text.lastIndexOf('\n', at - 1);
-  while (start > 0 && /\\\r?$/.test(text.slice(Math.max(0, start - 2), start))) start = text.lastIndexOf('\n', start - 1);
-  return PACKAGE_ARG_LEAD_RE.test(text.slice(start + 1, at).replace(/\\\r?\n/g, ' '));
+  const floor = Math.max(0, at - PACKAGE_ARG_REACH);
+  const near = text.slice(floor, at);
+  let start = near.lastIndexOf('\n');
+  while (start > 0 && /\\\r?$/.test(near.slice(Math.max(0, start - 2), start))) start = near.lastIndexOf('\n', start - 1);
+  return PACKAGE_ARG_LEAD_RE.test((start < 0 && floor > 0 ? '\u0001' : '') + near.slice(start + 1).replace(/\\\r?\n/g, ' '));
 }
 
 const escapeRe = (s        ) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -2457,11 +2675,42 @@ function argvOfInlineProgram(text        , at        , target        )          
   return false;
 }
 
-function runsFetchedFile(text        , at        , target        , mode                             = 'code')          {
-  const tail = text.slice(at);
-  const re = new RegExp(execPattern(target, mode).source, 'gi');
-  for (const m of tail.matchAll(re)) {
-    if (!argvOfInlineProgram(tail, (m.index ?? 0) + m[0].length - 1, target)) return true;
+const MOST_RUN_CHECKS = 500;
+const RUN_REACH = 300;
+const RUN_LEAD_RE = /\bchmod\b|\b(?:run|execute)\b|(?:^|[\n;&|][^\S\n]*|\b(?:sudo|nohup|exec)\s+)(?:(?:sudo\s+)?\.\/|["']?\/|(?:(?:ba|z|k|da)?sh|python[0-9.]*|node|perl|ruby|php|pwsh|powershell|\.|source)\s)/i;
+
+const runReader = (text        ) => ({ text, lower: text.toLowerCase(), left: MOST_RUN_CHECKS });
+const TOO_MANY_DOWNLOADS = 'Puts more files in place than this screen can follow to see which of them runs';
+
+function placesNaming({ text, lower }     , from        , target        )                     {
+  const wanted = target.replace(/^.*\//, '').toLowerCase();
+  if (!wanted || lower.length !== text.length) return [[from, text.length]];
+  const out                     = [];
+  for (let at = lower.indexOf(wanted, from); at >= 0; at = lower.indexOf(wanted, at + wanted.length)) {
+    const last = out[out.length - 1];
+    const floor = last ? last[1] : from;
+    let start = at;
+    for (let seen = 0; start > floor && seen < RUN_REACH + target.length; start--) if (!/\s/.test(text[start - 1])) seen++;
+    const end = Math.min(text.length, at + wanted.length + 2);
+    if (last && start <= floor) last[1] = Math.max(end, floor);
+    else out.push([start, end]);
+  }
+  return out;
+}
+
+function runsFetchedFile(reader     , at        , target        , mode                             = 'code')          {
+  const { text } = reader;
+  let re                = null;
+  for (const [start, end] of placesNaming(reader, at, target)) {
+    const lead = start > at ? '\u0001' : '';
+    const part = lead + text.slice(start, end);
+    if (!RUN_LEAD_RE.test(part)) continue;
+    if (reader.left <= 0) return false;
+    reader.left--;
+    re ??= new RegExp(execPattern(target, mode).source, 'gi');
+    for (const m of part.matchAll(re)) {
+      if (!argvOfInlineProgram(text.slice(at), start - at - lead.length + (m.index ?? 0) + m[0].length - 1, target)) return true;
+    }
   }
   return false;
 }
@@ -2471,6 +2720,7 @@ const TEMP_EXEC_BIT_RE = /\bchmod(?<!(?:^|[\s;&|(`])-?chmod\s+(?:-[a-zA-Z]+\s+)*
 export function scanTempDropRun(text                           , skipLine                    )                {
   if (!text) return [];
   const lineAt = lineCursor(text);
+  const reader = runReader(text);
   let skippedLine = false;
   for (const m of text.matchAll(TEMP_EXEC_BIT_RE)) {
     const target = m[1];
@@ -2478,8 +2728,9 @@ export function scanTempDropRun(text                           , skipLine       
     const { line, fresh } = lineAt(m.index ?? 0);
     if (fresh) skippedLine = !!skipLine?.(line);
     if (skippedLine) continue;
-    if (!runsFetchedFile(text, (m.index ?? 0) + m[0].length, target)) continue;
-    return [{ name: 'Makes a file at a fixed path in the shared temp folder executable and runs it (dropper stage)', re: new RegExp(escapeRe(target), 'i'), severity: 'HIGH' }];
+    const runs = runsFetchedFile(reader, (m.index ?? 0) + m[0].length, target);
+    if (!runs && reader.left > 0) continue;
+    return [{ name: runs ? 'Makes a file at a fixed path in the shared temp folder executable and runs it (dropper stage)' : TOO_MANY_DOWNLOADS, re: new RegExp(escapeRe(target), 'i'), severity: 'HIGH' }];
   }
   return [];
 }
@@ -2553,9 +2804,11 @@ export function scanStagedFetchExec(text                           , skipLine   
   }
 
   let trustedTarget                                         = null;
+  const reader = runReader(text);
   for (const [target, { at, trusted, piped, re }] of targets) {
-    const runs = piped != null ? runsExtractedMember(text, piped) : runsFetchedFile(text, at, target, mode) || (ARCHIVE_NAME_RE.test(target) && runsExtractedMember(text, at, target));
-    if (!runs) continue;
+    const runs = piped != null ? runsExtractedMember(text, piped) : runsFetchedFile(reader, at, target, mode) || (ARCHIVE_NAME_RE.test(target) && runsExtractedMember(text, at, target));
+    if (!runs && reader.left > 0) continue;
+    if (!runs) return [{ name: TOO_MANY_DOWNLOADS, re: re ?? new RegExp(escapeRe(target), 'i'), severity: 'HIGH' }];
     if (tier && trusted) {
       trustedTarget ??= { target, re };
       continue;

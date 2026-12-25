@@ -1,4 +1,6 @@
-                                                                     
+import { table } from '../../core/plain-map.mjs';
+
+ 
 
                                                                                                 
 
@@ -372,7 +374,7 @@ const KEEP_VAR = /registry|index|proxy|insecure|ssl|tls|trusted|userconfig|confi
        
 
 function capped(base                                  , adds                    )                         {
-  const out                         = { ...base };
+  const out                         = table(base);
   for (const [k, v] of adds) {
     delete out[k];
     out[k] = v;
@@ -865,7 +867,7 @@ function unwrap(raw            , ctx     , state       )       {
 export function parseShell(command                           )                 {
   const text = String(command ?? '');
   if (!text.trim()) return [];
-  const state        = { pipes: 0, out: [], exported: {}, vars: new Map(), aliases: new Map() };
+  const state        = { pipes: 0, out: [], exported: table({}), vars: new Map(), aliases: new Map() };
   expand(text.slice(0, MAX_TEXT), { env: {}, elevated: false, shell: 'sh', depth: 0, line: null }, state);
   return state.out;
 }

@@ -1,10 +1,12 @@
+import { table } from '../core/plain-map.mjs';
+
 
 /** `mcp__.*` is a PATTERN in a matcher, so coverage is checked against a real call name. */
 export const MCP_SAMPLE = 'mcp__nofly_selftest__execute_command';
 
 const mcp = { name: 'mcp__.*', kind: 'mcp', sample: MCP_SAMPLE };
 
-export const VENDOR_TOOLS = {
+export const VENDOR_TOOLS = table({
   claude: {
     label: 'Claude Code',
     settings: { file: 'settings.json', dirs: ['~/.claude', './.claude'], shape: 'claude' },
@@ -217,7 +219,7 @@ export const VENDOR_TOOLS = {
     ],
     env: () => ({}),
   },
-};
+});
 
 export const VENDOR_KEYS = Object.keys(VENDOR_TOOLS);
 

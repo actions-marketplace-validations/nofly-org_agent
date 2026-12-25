@@ -80,3 +80,13 @@ test('a long run of key markers or key text is masked in linear time', () => {
     assert.ok(performance.now() - started < 5000);
   }
 });
+
+test('a file of blank lines is masked in linear time, and a setting after them is still masked', () => {
+  const setting = `API_KEY=${'x7Kq9ZpL2mVt4RwB8nYd'.repeat(2)}`;
+  for (const blank of ['\n', ' \t\n', '\r\n']) {
+    const started = performance.now();
+    const { text, masked } = maskSecrets(`${blank.repeat(200000)}${setting}`);
+    assert.ok(performance.now() - started < 5000);
+    assert.ok(masked === 1 && !text.includes(setting));
+  }
+});

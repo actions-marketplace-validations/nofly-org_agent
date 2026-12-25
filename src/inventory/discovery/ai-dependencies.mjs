@@ -3,6 +3,7 @@ import { AI_USAGE_CATEGORY_LABEL, isAiUsageScannable, rollupAiUsage, scanAiUsage
 import { readJson, readText } from './fs-read.mjs';
 import { declaredPackages, polyglotManifestText, isPolyglotAi, polyglotEcosystemOf } from './polyglot-dependencies.mjs';
 import { walkWorkspace } from './workspace.mjs';
+import { table } from '../../core/plain-map.mjs';
 
 const NPM_AI = new Set([
   'openai', 'ai', 'langchain', 'llamaindex', 'ollama', 'replicate', 'cohere-ai',
@@ -72,7 +73,7 @@ const PY_AI = [
   'garak', 'pyrit', 'inspect-ai', 'lm-eval',
 ];
 
-const VECTOR_LIBS = {
+const VECTOR_LIBS = table({
   chromadb: { engine: 'chroma', hosted: false },
   'faiss-cpu': { engine: 'faiss', hosted: false },
   'faiss-gpu': { engine: 'faiss', hosted: false },
@@ -100,7 +101,7 @@ const VECTOR_LIBS = {
   'chromadb-client': { engine: 'chroma', hosted: true },
   'vald-client-python': { engine: 'vald', hosted: true },
   'vald-client-node': { engine: 'vald', hosted: true },
-};
+});
 
 export function vectorLibInfo(pkg) {
   if (VECTOR_LIBS[pkg]) return VECTOR_LIBS[pkg];

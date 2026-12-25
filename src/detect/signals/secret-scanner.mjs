@@ -1,3 +1,5 @@
+import { table } from '../../core/plain-map.mjs';
+
 export const SECRET_PATTERNS                                 = [
   { name: 'Stripe live key', re: /\bsk_live_[0-9a-zA-Z]{16,}/ },
   { name: 'OpenAI admin / service-account key', re: /\bsk-(?:svcacct|admin)-[A-Za-z0-9_-]{20,}/ },
@@ -363,7 +365,7 @@ function jwtClaims(token        )                                 {
   }
 }
 
-const JWT_SIGNATURE_CHARS                         = { HS256: 43, HS384: 64, HS512: 86, ES256: 86, ES256K: 86, EdDSA: 86, ES384: 128, ES512: 176 };
+const JWT_SIGNATURE_CHARS                         = table({ HS256: 43, HS384: 64, HS512: 86, ES256: 86, ES256K: 86, EdDSA: 86, ES384: 128, ES512: 176 });
 
 function inertJwt(token        )          {
   const parts = token.split('.');

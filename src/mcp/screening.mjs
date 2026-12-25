@@ -1,4 +1,6 @@
 import { downrankCodeContext, grade, localScan } from '../detect/guard-signals.mjs';
+import { jsonText } from '../core/nested-text.mjs';
+import { table } from '../core/plain-map.mjs';
 
 const MAX_EXTRACT_DEPTH = 24;
 const MAX_SCREEN_CHARS = 512 * 1024;
@@ -11,12 +13,7 @@ function windowed(text, max = MAX_SCREEN_CHARS) {
 }
 
 function fullJson(value) {
-  if (value == null) return '';
-  try {
-    return windowed(JSON.stringify(value) ?? '');
-  } catch {
-    return '';
-  }
+  return value == null ? '' : windowed(jsonText(value));
 }
 
 function decodedBlob(owner, blob) {
@@ -28,12 +25,12 @@ function decodedBlob(owner, blob) {
   }
 }
 
-export const LISTING_KEY = {
+export const LISTING_KEY = table({
   'tools/list': 'tools',
   'resources/list': 'resources',
   'resources/templates/list': 'resourceTemplates',
   'prompts/list': 'prompts',
-};
+});
 
 export const RESULT_METHODS = new Set(['resources/read', 'prompts/get', 'completion/complete', 'tasks/get', 'tasks/result']);
 

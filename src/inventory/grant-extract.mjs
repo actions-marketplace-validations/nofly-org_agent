@@ -1,5 +1,6 @@
 import { parseToml } from '../core/toml-lite.mjs';
 import { maskNamedSecretsIn } from '../detect/signals/mcp-config.mjs';
+import { put, table } from '../core/plain-map.mjs';
 
 const MAX_DEPTH = 12;
 const MAX_NODES = 5000;
@@ -19,11 +20,11 @@ const FULL_MODE_KEYS = new Set(['chatpermissionsdefault']);
 
 const GENERIC_MODE_VALUES = new Set(['bypasspermissions', 'yolo', 'acceptedits', 'autoedit', 'autonomous', 'fullauto']);
 
-export const MODE_RANK = {
+export const MODE_RANK = table({
   bypasspermissions: 5, yolo: 5, never: 5,
   autonomous: 4, fullauto: 4, unattended: 4, unrestricted: 4, autopilot: 4, allowall: 4, noapproval: 4, autoapprove: 4, turbo: 4, runeverything: 4,
   acceptedits: 2, autoedit: 2,
-};
+});
 
 const FLAG_KEY = new RegExp(
   '^(?:' + [
@@ -54,17 +55,17 @@ const SKIP_SUBTREES = new Set([
 
 const FS_PARENT = /^(?:filesystem|fs|files|fileaccess|filesystemaccess|paths|disk|storage)$/;
 const NET_PARENT = /^(?:network|net|networking|networkaccess|sandboxnetwork|networkpolicy|networkproxy)$/;
-const ANYWHERE_FS_KEYS = { writableroots: 'write', additionalreadwritepaths: 'write', additionalwritablepaths: 'write', additionalreadonlypaths: 'read' };
-const PATH_LIST_PARENTS = { write: 'write', fswrite: 'write', edit: 'write', read: 'read', fsread: 'read' };
+const ANYWHERE_FS_KEYS = table({ writableroots: 'write', additionalreadwritepaths: 'write', additionalwritablepaths: 'write', additionalreadonlypaths: 'read' });
+const PATH_LIST_PARENTS = table({ write: 'write', fswrite: 'write', edit: 'write', read: 'read', fsread: 'read' });
 const ALLOW_DECISION = new Set(['allow', 'alwaysallow', 'autoapprove', 'approve', 'auto']);
 const ENV_PARENT = /^(?:environmentvariables|envvars|envvariables|environmentvars|envaccess|environmentaccess|envpolicy|environmentpolicy|shellenvironmentpolicy|secrets)$/;
 const TOOLS_PARENT = /^(?:tools|shell|terminal|commands|exec|execution|process|processes)$/;
 
-const FS_KEYS = {
+const FS_KEYS = table({
   read: 'read', readpaths: 'read', allowread: 'read', readable: 'read', readonly: 'read',
   write: 'write', writepaths: 'write', allowwrite: 'write', writable: 'write', readwrite: 'write', modify: 'write',
   execute: 'execute', exec: 'execute', executepaths: 'execute', allowexecute: 'execute', executable: 'execute', run: 'execute',
-};
+});
 const OUTBOUND_KEYS = /^(?:outbound|egress|alloweddomains|allowedhosts|allowlist|allow|domains|hosts|destinations|allowedurls|allowedorigins|networkallowlist)$/;
 const INBOUND_KEYS = /^(?:inbound|ingress|listen|allowinbound|incoming)$/;
 const ENV_LIST_KEYS = /^(?:read|allow|allowlist|allowed|expose|exposed|include|includeonly|passthrough|share|whitelist|keys|names)$/;
@@ -173,14 +174,14 @@ function collectPermissionMap(g, value) {
   for (const [tool, decision] of Object.entries(value).slice(0, 40)) {
     const t = clean(tool);
     if (!t) continue;
-    if (typeof decision === 'string' && DECISIONS.has(norm(decision))) out[t] = norm(decision);
+    if (typeof decision === 'string' && DECISIONS.has(norm(decision))) put(out, t, norm(decision));
     else if (isObj(decision)) {
       const map = {};
       for (const [pat, d] of Object.entries(decision).slice(0, LIST_CAP)) {
         const cp = clean(pat);
-        if (cp !== null && typeof d === 'string' && DECISIONS.has(norm(d))) map[cp] = norm(d);
+        if (cp !== null && typeof d === 'string' && DECISIONS.has(norm(d))) put(map, cp, norm(d));
       }
-      if (Object.keys(map).length) out[t] = map;
+      if (Object.keys(map).length) put(out, t, map);
     }
   }
   if (Object.keys(out).length && g.permission !== 'allow') g.permission = out;
@@ -199,7 +200,7 @@ function collectToolPermissions(g, k, value) {
       .map((e) => (typeof e === 'string' ? e : typeof e?.pattern === 'string' ? e.pattern : null))
       .filter((x) => x !== null).map(clean).filter((x) => x !== null).slice(0, LIST_CAP);
     if (patterns.length) entry.always_allow = patterns.map((pattern) => ({ pattern }));
-    if (Object.keys(entry).length) tp.tools[clean(tool) ?? 'tool'] = entry;
+    if (Object.keys(entry).length) put(tp.tools, clean(tool) ?? 'tool', entry);
   }
 }
 
@@ -268,7 +269,7 @@ function walk(g, node, depth, parent, budget) {
       else if (value === false && g.enableAllProjectMcpServers === null) g.enableAllProjectMcpServers = false;
     } else if (FLAG_KEY.test(kFull) || FLAG_KEY.test(k)) {
       const fv = flagValue(value);
-      if (fv !== undefined && !(rawKey in g.flags)) g.flags[String(rawKey).slice(0, 60)] = fv;
+      if (fv !== undefined && !Object.hasOwn(g.flags, rawKey)) put(g.flags, String(rawKey).slice(0, 60), fv);
     }
 
     if ((k === 'allow' && p === 'permissions') || k === 'allowedtools' || (k === 'allowed' && p === 'tools')) addAll(g.allow, asList(value));
@@ -295,7 +296,7 @@ function walk(g, node, depth, parent, budget) {
     if (value && typeof value === 'object' && !SKIP_SUBTREES.has(k)) {
       if (isObj(value) && (kFull === 'chattoolsterminalautoapprove' || kFull === 'terminalautoapprove')) {
         const wild = Object.entries(value).find(([cmd, on]) => on === true && /^(?:\*+|\/\.\*\/[a-z]*|\.\*)$/.test(cmd.trim()));
-        if (wild && !(rawKey in g.flags)) g.flags[String(rawKey).slice(0, 60)] = ['*'];
+        if (wild && !Object.hasOwn(g.flags, rawKey)) put(g.flags, String(rawKey).slice(0, 60), ['*']);
         continue;
       }
       walk(g, value, depth + 1, rawKey, budget);
@@ -346,7 +347,7 @@ export function parseLooseYaml(text) {
     const item = /^-\s*(.*)$/.exec(line);
     if (pending && (indent > pending.indent || (item && indent >= pending.indent))) {
       const node = item ? [] : {};
-      pending.parent[pending.key] = node;
+      put(pending.parent, pending.key, node);
       stack.push({ indent: pending.indent, node });
     }
     pending = null;
@@ -360,7 +361,7 @@ export function parseLooseYaml(text) {
         const obj = {};
         frame.node.push(obj);
         stack.push({ indent: indent + 1, node: obj });
-        if (inner[2]) obj[inner[1].trim()] = yamlScalar(inner[2]);
+        if (inner[2]) put(obj, inner[1].trim(), yamlScalar(inner[2]));
         else pending = { parent: obj, key: inner[1].trim(), indent: indent + 1 };
       } else if (item[1]) frame.node.push(yamlScalar(item[1]));
       continue;
@@ -371,9 +372,9 @@ export function parseLooseYaml(text) {
     const key = kv[1].trim();
     const rest = (kv[2] ?? '').trim();
     if (!rest) {
-      frame.node[key] = null;
+      put(frame.node, key, null);
       pending = { parent: frame.node, key, indent };
-    } else frame.node[key] = yamlScalar(rest);
+    } else put(frame.node, key, yamlScalar(rest));
   }
   return sawAny ? root : null;
 }

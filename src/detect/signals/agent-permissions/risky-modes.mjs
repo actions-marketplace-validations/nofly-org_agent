@@ -1,4 +1,5 @@
 import { leafNorm, norm, push } from './permission-vocabulary.mjs';
+import { own, table } from '../../../core/plain-map.mjs';
 
 export const MODE_KEYS = new Set([
   'defaultmode', 'mode', 'permissionmode', 'approvalmode', 'defaultapprovalmode', 'agentmode',
@@ -17,7 +18,7 @@ export const KEY_SPECIFIC_MODES                                                 
   },
 };
 
-export const RISKY_MODES                                                                = {
+export const RISKY_MODES                                                                = table({
   bypasspermissions: {
     severity: 'CRITICAL',
     why: 'disables the approval prompt entirely - every tool call the agent chooses to make executes unreviewed',
@@ -82,7 +83,7 @@ export const RISKY_MODES                                                        
     severity: 'MEDIUM',
     why: 'auto-accepts file edits without review, so an injected instruction can rewrite source unattended',
   },
-};
+});
 
 export function parseGrant(raw        )                                       {
   const m = /^\s*([A-Za-z_][\w-]*)\s*(?:\(([\s\S]*)\))?\s*$/.exec(raw);
@@ -92,7 +93,7 @@ export function parseGrant(raw        )                                       {
 
 export function gradeMode(ctx     , key        , value     , where        ) {
   if (typeof value !== 'string') return;
-  const risk = KEY_SPECIFIC_MODES[leafNorm(key)]?.[norm(value)] ?? RISKY_MODES[norm(value)];
+  const risk = own(own(KEY_SPECIFIC_MODES, leafNorm(key)) ?? {}, norm(value)) ?? RISKY_MODES[norm(value)];
   if (!risk) return;
   if (norm(key) === 'mode' && !['bypasspermissions', 'yolo', 'acceptedits', 'autoedit', 'autonomous', 'fullauto'].includes(norm(value))) return;
   if (risk.severity !== 'MEDIUM') ctx.approvalOff = true;

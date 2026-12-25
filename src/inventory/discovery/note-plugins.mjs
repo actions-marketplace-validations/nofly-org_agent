@@ -3,12 +3,13 @@ import path from 'node:path';
 import { classifyAiExtension } from './browser-extensions.mjs';
 import { hostOnly, isInlineSecret } from './ai-workflows.mjs';
 import { PLAT, userDirs } from './platform.mjs';
+import { table } from '../../core/plain-map.mjs';
 
 const MAX_VAULTS = 20;
 const MAX_PLUGINS = 200;
 const MAX_JSON = 512 * 1024;
 
-const KNOWN_AI_PLUGINS = {
+const KNOWN_AI_PLUGINS = table({
   copilot: 'Copilot',
   'smart-connections': 'Smart Connections',
   'obsidian-textgenerator-plugin': 'Text Generator',
@@ -26,12 +27,12 @@ const KNOWN_AI_PLUGINS = {
   'gemini-scribe': 'Gemini Scribe',
   whisper: 'Whisper',
   'ai-tagger-universe': 'AI Tagger Universe',
-};
+});
 
-const VAULT_BRIDGES = {
+const VAULT_BRIDGES = table({
   'mcp-tools': 'Exposes the vault to MCP clients',
   'obsidian-local-rest-api': 'Exposes the vault over a local REST API that agents and MCP servers call',
-};
+});
 
 const KEY_NAME = /(?:api[-_]?key|secret|token|password|access[-_]?key)$/i;
 const URL_NAME = /(?:url|endpoint|base|host|server)$/i;

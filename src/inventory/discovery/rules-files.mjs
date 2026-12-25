@@ -2,6 +2,7 @@ import path from 'node:path';
 import { readText } from './fs-read.mjs';
 import { vendorFromPath } from './mcp-servers.mjs';
 import { ruleKindOf, walkWorkspace } from './workspace.mjs';
+import { table } from '../../core/plain-map.mjs';
 
 export const RULE_KIND_LABEL = {
   'rules-file': 'Rules File',
@@ -52,7 +53,7 @@ const KIND_VENDOR = {
   'github-models-prompt': 'github-models',
 };
 
-const NAME_VENDOR = { 'CLAUDE.md': 'claude-code', 'GEMINI.md': 'gemini', 'QWEN.md': 'qwen-code', 'CRUSH.md': 'crush', 'AGENTS.md': 'agents-md', 'AGENT.md': 'amp', '.cursorrules': 'cursor', '.windsurfrules': 'windsurf', '.clinerules': 'cline', '.roorules': 'roo', '.augment-guidelines': 'augment', '.rules': 'zed', 'copilot-instructions.md': 'copilot' };
+const NAME_VENDOR = table({ 'CLAUDE.md': 'claude-code', 'GEMINI.md': 'gemini', 'QWEN.md': 'qwen-code', 'CRUSH.md': 'crush', 'AGENTS.md': 'agents-md', 'AGENT.md': 'amp', '.cursorrules': 'cursor', '.windsurfrules': 'windsurf', '.clinerules': 'cline', '.roorules': 'roo', '.augment-guidelines': 'augment', '.rules': 'zed', 'copilot-instructions.md': 'copilot' });
 
 const FRONT_KEYS = ['description', 'applyTo', 'globs', 'alwaysApply', 'mode', 'model', 'tools', 'trigger', 'inclusion', 'name', 'agent'];
 

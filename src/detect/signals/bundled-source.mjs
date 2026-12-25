@@ -1,3 +1,5 @@
+import { table } from '../../core/plain-map.mjs';
+
 export const PARSED_LANGUAGES                                         = [
   ['Go', /\.go$/i],
   ['Rust', /\.rs$/i],
@@ -303,11 +305,11 @@ export function fenceBlocks(text        , style            )               {
   return out;
 }
 
-export const FENCE_LANG_EXT                                   = {
+export const FENCE_LANG_EXT                                   = table({
   python: '.py', py: '.py', python3: '.py', py3: '.py',
   javascript: '.js', js: '.js', node: '.js', nodejs: '.js', mjs: '.mjs', cjs: '.cjs', jsx: '.jsx',
   typescript: '.ts', ts: '.ts', tsx: '.tsx',
-};
+});
 
 const EVAL_CALL_RE = /(?<![\w.>$:])eval\s*\(/;
 

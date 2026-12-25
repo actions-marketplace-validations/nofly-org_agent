@@ -5,6 +5,7 @@ import { isWorkspaceModelFile } from './local-models.mjs';
 import { polyglotEcosystemOf } from './polyglot-dependencies.mjs';
 import { exists } from './fs-read.mjs';
 import { userDirs } from './platform.mjs';
+import { table } from '../../core/plain-map.mjs';
 
 const IGNORE_DIRS = new Set([
   'node_modules', '.git', '.hg', '.svn', 'dist', 'build', 'out', '.next', '.nuxt',
@@ -79,12 +80,12 @@ const RULE_DIRS = [
 
 const EXTRA_RULE_NAMES = new Set(['QWEN.md', 'CRUSH.md', 'AGENT.md', '.augment-guidelines', '.rules']);
 
-const NAMED_RULE_KIND = {
+const NAMED_RULE_KIND = table({
   '.cursorrules': 'cursor-rule', '.windsurfrules': 'windsurf-rule', '.clinerules': 'cline-rule', '.roorules': 'roo-rule',
   '.aider.conf.yml': 'aider-config', '.aider.conf.yaml': 'aider-config', 'AGENTS.md': 'agents-md', 'AGENT.md': 'agents-md',
   'CLAUDE.md': 'claude-instructions', 'GEMINI.md': 'gemini-instructions', 'QWEN.md': 'qwen-instructions',
   'CRUSH.md': 'crush-instructions', 'copilot-instructions.md': 'copilot-instructions', '.augment-guidelines': 'augment-guidelines',
-};
+});
 
 export function ruleKindOf(base, full) {
   if (NAMED_RULE_KIND[base]) return NAMED_RULE_KIND[base];

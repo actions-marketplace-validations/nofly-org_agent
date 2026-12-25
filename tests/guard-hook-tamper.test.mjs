@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { guardHookTamper, hookTamperReason } from '../src/guard/self-protect.mjs';
+import { guardHookTamper, hookTamperReason, selfUndo, selfUninstall } from '../src/guard/self-protect.mjs';
 import { classifyConsequence } from '../src/detect/signals/consequence.mjs';
 
 const HOOK = 'npx -y @nofly/agent tool-guard --agent claude';
@@ -86,6 +86,22 @@ test('an agent that takes back what doctor --fix tightened is caught, reading or
   assert.match(hookTamperReason(guardHookTamper('Bash', { command: 'nofly doctor --undo' }, { cwd: s.cwd, home: s.home })), /takes back what NoFly tightened/);
   for (const command of ['nofly doctor', 'nofly doctor --json', 'nofly doctor --fix', 'nofly doctor --fix --apply --agent claude', 'nofly doctor; ./tool --undo', 'git log --grep=doctor -- --undo', 'nofly help doctor']) {
     assert.equal(why(command), null, command);
+  }
+});
+
+test('a long command that repeats the CLI name is answered quickly', () => {
+  for (const [part, ending, expected] of [
+    ['nofly doctor ', '', false],
+    ['nofly doctor ', '--undo', true],
+    ['nofly doctor; ', '--undo', false],
+    ['nofly install-hook ', '', false],
+    ['nofly install-hook ', '--uninstall', true],
+    ['nofly install-hook\n', '--uninstall', true],
+  ]) {
+    const command = part.repeat(30_000) + ending;
+    const from = performance.now();
+    assert.equal(selfUndo(command) || selfUninstall(command), expected, part + ending);
+    assert.ok(performance.now() - from < 2000, part + ending);
   }
 });
 

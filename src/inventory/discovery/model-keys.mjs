@@ -1,7 +1,8 @@
 import { readText } from './fs-read.mjs';
 import { walkWorkspace } from './workspace.mjs';
+import { table } from '../../core/plain-map.mjs';
 
-const KEY_NAME_VENDOR = {
+const KEY_NAME_VENDOR = table({
   OPENAI_API_KEY: 'openai', AZURE_OPENAI_API_KEY: 'azure-openai', AZURE_OPENAI_KEY: 'azure-openai',
   ANTHROPIC_API_KEY: 'anthropic', GOOGLE_API_KEY: 'google', GOOGLE_GENAI_API_KEY: 'google',
   GEMINI_API_KEY: 'google', MISTRAL_API_KEY: 'mistral', GROQ_API_KEY: 'groq', COHERE_API_KEY: 'cohere',
@@ -13,7 +14,7 @@ const KEY_NAME_VENDOR = {
   CEREBRAS_API_KEY: 'cerebras', STABILITY_API_KEY: 'stability', ELEVENLABS_API_KEY: 'elevenlabs',
   WATSONX_APIKEY: 'ibm', LANGCHAIN_API_KEY: 'langsmith', LANGSMITH_API_KEY: 'langsmith',
   PINECONE_API_KEY: 'pinecone', WEAVIATE_API_KEY: 'weaviate',
-};
+});
 
 const KEY_VALUE_PATTERNS = [
   { re: /^sk-ant-[A-Za-z0-9_-]{20,}/, vendor: 'anthropic' },

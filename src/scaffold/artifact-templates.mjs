@@ -1,6 +1,7 @@
 import path from 'node:path';
+import { table } from '../core/plain-map.mjs';
 
-export const NEW_TEMPLATES = {
+export const NEW_TEMPLATES = table({
   skill: (name) => ({
     file: path.join(name, 'SKILL.md'),
     content: `---\nname: ${name}\ndescription: One line - what this skill does and when to use it.\nallowed-tools: [Read]\n---\n\n# ${name}\n\nDescribe the skill's job here. Keep the tool grant least-privilege - add only the\ntools it truly needs (Read, Grep, …), never a wildcard ("*").\n\n## Steps\n1. …\n`,
@@ -35,4 +36,4 @@ export const NEW_TEMPLATES = {
     file: 'CLAUDE.md',
     content: `# Project rules\n\nHow work is done in this repo: conventions, commands and boundaries. Keep it to\nfacts about the project - where data may go and which checks stay on belong in\nyour org policy, not in this file.\n\n## Conventions\n- …\n\n## Commands\n- Build: …\n- Test: …\n`,
   }),
-};
+});

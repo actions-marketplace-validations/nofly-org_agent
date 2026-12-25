@@ -9,7 +9,7 @@ import { isAgentCredential } from './api-key.mjs';
 
 const MAX_CONFIG_BYTES = 4 * 1024 * 1024;
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
-const readConfigJson = (file) => JSON.parse(readRegularText(file, MAX_CONFIG_BYTES));
+const readConfigJson = (file) => JSON.parse(readRegularText(file, MAX_CONFIG_BYTES).replace(/^\ufeff/, ''));
 
 export const CONFIG_DIR = stateDir(os.homedir());
 

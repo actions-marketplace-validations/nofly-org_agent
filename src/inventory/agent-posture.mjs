@@ -1,6 +1,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { put } from '../core/plain-map.mjs';
 import { emptyGrant, extractGrant, grantIsEmpty, parseLooseToml, parseLooseYaml, stripJsonc } from './grant-extract.mjs';
 import { managedPath } from '../agents/hook-files.mjs';
 import { readMcpServers } from '../detect/signals/mcp-config.mjs';
@@ -521,7 +522,7 @@ export function canonicalGrant(posture) {
     if (g.unixSockets.length) perms.sandbox = { network: { allowUnixSockets: g.unixSockets } };
     if (g.mcpAllowlist.length) perms.mcpAllowlist = g.mcpAllowlist;
     if (g.folderTrustDisabled) perms.folderTrust = { enabled: false };
-    for (const [k, v] of Object.entries(g.flags)) if (!(k in perms)) perms[k] = v;
+    for (const [k, v] of Object.entries(g.flags)) if (!Object.hasOwn(perms, k)) put(perms, k, v);
   }
   if (Object.keys(perms).length) doc.permissions = perms;
   if (posture.enableAllProjectMcpServers === true) doc.enableAllProjectMcpServers = true;

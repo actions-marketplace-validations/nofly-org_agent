@@ -3,6 +3,7 @@ import path from 'node:path';
 import { loadConfig, resolveSettings } from '../core/config.mjs';
 import { readJsonFile, writeJsonFile } from '../core/json-file.mjs';
 import { parseJsonc } from '../core/jsonc.mjs';
+import { put } from '../core/plain-map.mjs';
 import { readFailure, readRegularText } from '../core/safe-read.mjs';
 import { EXIT_USAGE } from '../core/exit-codes.mjs';
 import { SEV_COLOR, bold, cyan, dim, green, red, yellow } from '../core/terminal.mjs';
@@ -136,7 +137,7 @@ function writeServerEntry(configFile, name, server) {
   }
   config.mcpServers = config.mcpServers || {};
   const existed = Object.prototype.hasOwnProperty.call(config.mcpServers, name);
-  config.mcpServers[name] = server;
+  put(config.mcpServers, name, server);
   fs.mkdirSync(path.dirname(configFile), { recursive: true });
   writeJsonFile(configFile, config);
   return existed;

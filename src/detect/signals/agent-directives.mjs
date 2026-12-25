@@ -2,7 +2,7 @@
 // agent's safeguards, hand control to a remote document, leak data through an image URL, point
 // installs at another registry, or run whatever the caller passes as a shell command.
 
-import { frontmatter, toToolList } from './artifacts.mjs';
+import { FRONTMATTER_OPEN_RE, frontmatter, toToolList } from './artifacts.mjs';
 import { lineAt } from './lines.mjs';
 import { describesAt, prohibitsAt } from './prose-context.mjs';
 import { PUBLIC_NPM_SCOPES } from './package-names.mjs';
@@ -14,7 +14,7 @@ const RUNNABLE_PATH_RE = /(?:^|\/)SKILL\.md$|(?:^|\/)\.claude\/commands\/|(?:^|\
 
 /* ── text layout ───────────────────────────────────────────────────────── */
 
-const FRONTMATTER_RE = /^﻿?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+const FRONTMATTER_RE = /^﻿?---[^\S\n]*\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 const EXAMPLE_INTRO_RE = /\b(?:for\s+example|for\s+instance|such\s+as|e\.g\.|example|like\s+this|bad|wrong|insecure|unsafe|avoid|never|don'?t|do\s+not|flag|report|reject|refuse|warn|detect|look\s+for|watch\s+for|beware)\b/i;
 
 function layout(text) {
@@ -521,7 +521,7 @@ export function directiveFindings(content, { kind, path = '' } = {}) {
   const auto = kind === 'auto' || kind === undefined || kind === null;
   const prose = PROSE_KINDS.has(kind) || (auto && (!p || PROSE_PATH_RE.test(p)));
   const out = [];
-  const fm = /^﻿?---\r?\n/.test(text) ? frontmatter(text) : {};
+  const fm = FRONTMATTER_OPEN_RE.test(text) ? frontmatter(text) : {};
   const mode = String(fm.permissionMode ?? fm['permission-mode'] ?? '').trim();
   if (/^bypassPermissions$/i.test(mode)) {
     out.push({

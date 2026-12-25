@@ -33,7 +33,7 @@ function maskPrivateKeys(text, remember) {
 }
 
 const JSON_PAIR = /"([A-Za-z0-9_.\- ]{1,100})"(\s*:\s*)"((?:[^"\\\n]|\\.){1,4096})"/g;
-const LINE_PAIR = /^(\s*(?:export\s+|-\s+)?["']?)([A-Za-z0-9_.\-]{1,100})(["']?\s*[:=]\s*)(["']?)([^"'\s#,]{1,4096})(["']?)/gm;
+const LINE_PAIR = /^([^\S\n\r\u2028\u2029]*(?:export\s+|-\s+)?["']?)([A-Za-z0-9_.\-]{1,100})(["']?\s*[:=]\s*)(["']?)([^"'\s#,]{1,4096})(["']?)/gm;
 
 export function maskSecrets(text) {
   const originals = new Map();

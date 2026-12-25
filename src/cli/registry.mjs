@@ -1,9 +1,11 @@
+import { table } from '../core/plain-map.mjs';
+
 const guardCommand = async (load, name, refuse, what, f) => {
   const [mod, { strictOnCrash }, emit] = await Promise.all([load(), import('../guard/crash.mjs'), import('../guard/emit.mjs')]);
   return strictOnCrash(mod[name], emit[refuse], what)(f);
 };
 
-export const COMMANDS = {
+export const COMMANDS = table({
   init: (f) => import('../commands/init.mjs').then((m) => m.cmdInit(f)),
   scan: (f) => import('../commands/scan.mjs').then((m) => m.cmdScan(f)),
   report: (f) => import('../commands/scan.mjs').then((m) => m.cmdScan({ ...f, report: true })),
@@ -54,7 +56,7 @@ export const COMMANDS = {
   mcp: (f, p) => import('../commands/mcp.mjs').then((m) => m.cmdMcp(f, p)),
   secrets: (f, p) => import('../commands/secrets.mjs').then((m) => m.cmdSecrets(f, p)),
   status: () => import('../commands/status.mjs').then((m) => m.cmdStatus()),
-};
+});
 
 export const ADMIN_VERBS = new Set([
   'scan-zip', 'model-scan', 'memory-scan', 'memory-restore',

@@ -1,3 +1,4 @@
+import { jsonText } from '../core/nested-text.mjs';
 import { SECRET_PATTERNS } from '../detect/signals/secrets.mjs';
 
 const MAX_LOCAL_TEXT = 512 * 1024;
@@ -50,12 +51,7 @@ export function resultText(response, max = MAX_LOCAL_TEXT) {
     }
     if (!value || typeof value !== 'object') return;
     if (depth > MAX_DEPTH) {
-      let rest = '';
-      try {
-        rest = JSON.stringify(value) ?? '';
-      } catch {
-        rest = '[nofly: a nested part of this result could not be read]';
-      }
+      const rest = jsonText(value);
       parts.push(rest);
       size += rest.length;
       return;

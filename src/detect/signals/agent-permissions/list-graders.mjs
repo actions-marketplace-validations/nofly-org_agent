@@ -1,22 +1,23 @@
 import { SUSPICIOUS_EGRESS_HOSTS } from '../egress.mjs';
 import { INTERNAL_HOST, METADATA_HOST, SCOPE_REACH, SECRET_ENV_NAME, WILDCARD_HOST, WILDCARD_TOOL, asList, eachEntry, hostOf, norm, pathScope, push, truthy, unboundedPath } from './permission-vocabulary.mjs';
+import { table } from '../../../core/plain-map.mjs';
 
 export const FS_PARENT = /^(?:filesystem|fs|files|fileaccess|filesystemaccess|paths|disk|storage)$/;
 
 export const NET_PARENT = /^(?:network|net|networking|networkaccess|sandboxnetwork|networkpolicy|networkproxy)$/;
 
-export const FS_KEYS                                               = {
+export const FS_KEYS                                               = table({
   read: 'read', readpaths: 'read', allowread: 'read', readable: 'read', readonly: 'read',
   write: 'write', writepaths: 'write', allowwrite: 'write', writable: 'write', readwrite: 'write', modify: 'write',
   execute: 'execute', exec: 'execute', executepaths: 'execute', allowexecute: 'execute', executable: 'execute', run: 'execute',
-};
+});
 
-export const ANYWHERE_FS_KEYS                                   = {
+export const ANYWHERE_FS_KEYS                                   = table({
   writableroots: 'write', additionalreadwritepaths: 'write', additionalwritablepaths: 'write',
   additionalreadonlypaths: 'read',
-};
+});
 
-export const PATH_LIST_PARENTS                                   = { write: 'write', fswrite: 'write', edit: 'write', read: 'read', fsread: 'read' };
+export const PATH_LIST_PARENTS                                   = table({ write: 'write', fswrite: 'write', edit: 'write', read: 'read', fsread: 'read' });
 
 export const OUTBOUND_KEYS = /^(?:outbound|egress|alloweddomains|allowedhosts|allowlist|allow|domains|hosts|destinations|allowedurls|allowedorigins|networkallowlist)$/;
 

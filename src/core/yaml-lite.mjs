@@ -1,5 +1,6 @@
+import { put } from './plain-map.mjs';
+
 const MAX_BYTES = 1024 * 1024;
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const MAX_DEPTH = 64;
 const MAX_ALIASES = 1000;
 const MAX_EXPANDED = 100_000;
@@ -38,8 +39,8 @@ function scalar(raw) {
 
 function doubleQuoted(v) {
   const body = v.slice(1, v.endsWith('"') ? -1 : undefined);
-  return body.replace(/\\(u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)/g, (_, e) => {
-    if (e[0] === 'u' || e[0] === 'x') return String.fromCharCode(parseInt(e.slice(1), 16));
+  return body.replace(/\\(U00[01][0-9a-fA-F]{5}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)/g, (_, e) => {
+    if (e.length > 1) return String.fromCodePoint(Math.min(parseInt(e.slice(1), 16), 0x10ffff));
     return { n: '\n', t: '\t', r: '\r', '0': '\0', '"': '"', '\\': '\\', '/': '/', ' ': ' ', b: '\b', e: '\x1b' }[e] ?? e;
   });
 }
@@ -75,7 +76,7 @@ function parseFlow(src, ctx) {
         ws();
         let v = null;
         if (src[i] === ':') { i++; v = value(depth + 1); }
-        if (!UNSAFE_KEYS.has(String(k ?? ''))) out[String(k ?? '')] = v;
+        put(out, String(k ?? ''), v);
         ws();
         if (src[i] === ',') i++;
         else if (src[i] !== '}') throw new YamlError('flow map');
@@ -144,11 +145,9 @@ function keyMatch(text) {
     return { key: m[1] != null ? doubleQuoted(`"${m[1]}"`) : m[2].replace(/''/g, "'"), rest: m[3] };
   }
   if (/[\s#'"{[]/.test(c)) return null;
-  const idx = text.indexOf(':', 1);
-  if (idx === -1) return null;
-  const after = text[idx + 1];
-  if (after !== undefined && !/\s/.test(after)) return null;
-  return { key: text.slice(0, idx).trim(), rest: after === undefined ? undefined : text.slice(idx + 1).replace(/^\s+/, '') };
+  const idx = 1 + text.slice(1).search(/:(?=\s|$)/);
+  if (idx === 0) return null;
+  return { key: text.slice(0, idx).trim(), rest: idx + 1 === text.length ? undefined : text.slice(idx + 1).replace(/^\s+/, '') };
 }
 
 export function parseYaml(text) {
@@ -296,7 +295,7 @@ export function parseYaml(text) {
       if (!l || l.indent !== indent || !/^-(?:\s|$)/.test(l.text)) break;
       const content = l.text.replace(/^-\s*/, '');
       const offset = l.text.length - content.length;
-      if (content && (keyMatch(content) || /^-(?:\s|$)/.test(content)) && !/^[[{"']/.test(content)) {
+      if (content && (keyMatch(content) || /^-(?:\s|$)/.test(content))) {
         lines[i] = { ...l, indent: indent + offset, text: content };
         out.push(node(indent + offset, depth + 1));
       } else {
@@ -319,9 +318,9 @@ export function parseYaml(text) {
       const key = m.key;
       const val = inlineValue(m.rest ?? '', indent, depth);
       if (key === '<<') merges.push(...(Array.isArray(val) ? val : [val]));
-      else if (!UNSAFE_KEYS.has(key)) out[key] = val;
+      else put(out, key, val);
     }
-    for (const src of merges) if (src && typeof src === 'object' && !Array.isArray(src)) for (const [k, v] of Object.entries(src)) if (!Object.hasOwn(out, k) && !UNSAFE_KEYS.has(k)) out[k] = v;
+    for (const src of merges) if (src && typeof src === 'object' && !Array.isArray(src)) for (const [k, v] of Object.entries(src)) if (!Object.hasOwn(out, k)) put(out, k, v);
     return out;
   }
 

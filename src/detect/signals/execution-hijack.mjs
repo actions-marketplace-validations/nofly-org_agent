@@ -11,6 +11,8 @@
                        
  
 
+import { isEverydayGitValue, withoutEverydayPrograms } from './everyday-programs.mjs';
+
 const HISTORY_ONLY_PROMPT_RE = /^\s*(?:history\s+-[acnrw]{1,4}|\$\{?PROMPT_COMMAND\}?)(?:\s*(?:;|&&)\s*(?:history\s+-[acnrw]{1,4}|\$\{?PROMPT_COMMAND\}?))*\s*(?:;\s*)?$/;
 
 const LOADERS                                                                                                               = [
@@ -71,7 +73,7 @@ const WORLD_WRITABLE_RE = /(^|[\s'"=:])(\/tmp\/|\/var\/tmp\/|\/dev\/shm\/|~\/\.c
 const ASSIGN_RE = /(?:^|[\s;&|(]|\b(?:export|declare|typeset|setenv|set\s+-x)\s+)([A-Za-z_][A-Za-z0-9_]*)\s*=\s*("([^"]*)"|'([^']*)'|[^\s;&|)]*)/g;
 
 const SSH_EXEC_OPTION_RE = /\b(?:ProxyCommand|LocalCommand|PermitLocalCommand|KnownHostsCommand|Match|Include|PKCS11Provider|SecurityKeyProvider|XAuthLocation|ProxyUseFdpass|RemoteCommand)\b/i;
-const PLAIN_SSH_RE = /^(?:[\w.\\/:~-]*[\\/])?ssh(?:\.exe)?(?:\s+(?:-[46AaCNnqTtvXxY]+|-[iJlp]\s*\S+|-o\s*\S+))*$/;
+const PLAIN_SSH_RE = /^(?:[\w.\\/:~-]*[\\/])?ssh(?:\.exe)?(?:\s+(?:-[46AaCNnqTtvXxY]+|-[iJlp]\s*\S+|-o\s*\S+|-F\s*(?:\/dev\/null|none)(?!\S)))*$/;
 
 function plainSsh(value        )          {
   const v = String(value ?? '').trim();
@@ -299,7 +301,8 @@ function gitConfigSignals(command        )                 {
     const isAlias = GIT_ALIAS_KEY.test(key) && /^\s*!/.test(value);
     if (!GIT_EXEC_KEYS.test(key) && !isAlias) continue;
     if (/^core\.sshcommand$/i.test(key) && plainSsh(value)) continue;
-    const shelly = SHELLY_RE.test(value) || WORLD_WRITABLE_RE.test(value) || isAlias;
+    const named = value.replace(/^\$(?:HOME|\{HOME\})(?=\/)/, '~');
+    const shelly = SHELLY_RE.test(named) || WORLD_WRITABLE_RE.test(named) || isAlias;
     if (!shelly && PLAIN_PROGRAM_RE.test(value)) continue;
     out.push({
       vector: 'git-config',
@@ -320,8 +323,9 @@ function gitConfigEntries(content        )                                      
   const out                                                    = [];
   let section                = null;
   let sub                = null;
-  for (const raw of content.split(/\r?\n/)) {
-    const line = raw.trim();
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
     if (!line || line.startsWith('#') || line.startsWith(';')) continue;
     const sec = GIT_SECTION_RE.exec(line);
     if (sec) {
@@ -337,9 +341,38 @@ function gitConfigEntries(content        )                                      
       key: sub != null ? `${section}.${sub}.${name}` : `${section}.${name}`,
       baseKey: `${section}.${name}`,
       value: configValue(gitFileValue(kv[2])),
+      whole: wholeValue(lines, i, lines[i].slice(lines[i].indexOf('=') + 1)),
     });
   }
   return out;
+}
+
+const VALUE_ESCAPES = { n: '\n', t: '\t', b: '', '"': '"', '\\': '\\' };
+
+function wholeValue(lines, at, first) {
+  let out = '';
+  let kept = 0;
+  let quoted = false;
+  for (let k = at, raw = first.trimStart(); k < lines.length && out.length < 4000; raw = lines[++k] ?? '') {
+    let more = false;
+    for (let i = 0; i < raw.length; i++) {
+      const c = raw[i];
+      if (c === '\\' && i + 1 === raw.length) more = true;
+      else if (c === '\\') {
+        const meant = VALUE_ESCAPES[raw[++i]];
+        if (meant === undefined) return null;
+        out += meant;
+        kept = out.length;
+      } else if (c === '"') quoted = !quoted;
+      else if (!quoted && (c === '#' || c === ';')) break;
+      else {
+        out += c;
+        if (quoted || c !== ' ' && c !== '\t') kept = out.length;
+      }
+    }
+    if (!more) return quoted ? null : out.slice(0, kept);
+  }
+  return null;
 }
 
 function gitFileValue(raw        )         {
@@ -356,12 +389,13 @@ export function gitConfigFileExec(content        )                 {
   const text = String(content ?? '');
   if (!text.includes('[') || !text.includes('=')) return [];
   const out                 = [];
-  for (const { key, baseKey, value } of gitConfigEntries(text)) {
+  for (const { key, baseKey, value, whole } of gitConfigEntries(text)) {
     if (!value) continue;
     if (GIT_INCLUDE_BASE_KEY.test(baseKey)) {
       out.push(includeSignal(key, value, `A committed git config pulls in "${value}" through "${key}".`));
       continue;
     }
+    if (whole !== null && isEverydayGitValue(key, whole)) continue;
     const isAlias = GIT_ALIAS_KEY.test(key) && /^!/.test(value);
     const bang = /^!/.test(value);
     if (!GIT_EXEC_KEYS.test(key) && !GIT_EXEC_KEYS.test(baseKey) && !isAlias) continue;
@@ -553,7 +587,8 @@ export function detectExecutionHijack(command                           )       
   const seen = new Set        ();
   const out                 = [];
   let isolationReads = 0;
-  for (const s of [...envSignals(text), ...gitConfigSignals(text)]) {
+  const unusual = withoutEverydayPrograms(text);
+  for (const s of [...envSignals(unusual), ...gitConfigSignals(unusual)]) {
     const id = `${s.vector}:${s.key}`;
     if (seen.has(id)) continue;
     if (s.vector === 'env-var' && s.key === 'GIT_CONFIG_GLOBAL' && ++isolationReads <= MAX_ISOLATION_READS && ownIsolationConfig(text, s.value)) continue;

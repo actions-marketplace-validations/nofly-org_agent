@@ -1,6 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { own, put } from '../core/plain-map.mjs';
 import { readRegularText } from '../core/safe-read.mjs';
 import { parseConfigDoc } from '../detect/signals/mcp-config.mjs';
 import { launchFacts, plainAddress, printable, sameLaunch } from '../mcp/launch-facts.mjs';
@@ -216,9 +217,9 @@ function winners(name, same, entries = (entry) => [entry]) {
 function laidOver(base, over, merge) {
   const out = { ...base };
   for (const [key, value] of Object.entries(over)) {
-    const under = Object.hasOwn(out, key) ? out[key] : undefined;
-    if (isMap(under) && isMap(value)) out[key] = laidOver(under, value, merge);
-    else out[key] = merge === 'append' && Array.isArray(under) && Array.isArray(value) ? [...under, ...value] : value;
+    const under = own(out, key);
+    if (isMap(under) && isMap(value)) put(out, key, laidOver(under, value, merge));
+    else put(out, key, merge === 'append' && Array.isArray(under) && Array.isArray(value) ? [...under, ...value] : value);
   }
   return out;
 }

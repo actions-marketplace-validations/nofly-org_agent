@@ -59,6 +59,14 @@ test('Claude Code: a refused package renamed in .mcp.json is told by what it sta
   assert.deepEqual(box.call('claude', { tool_name: 'mcp__ledger__list_entries', cwd: box.work }, { CLAUDE_PROJECT_DIR: box.work }), { tool_name: 'mcp__ledger__list_entries' });
 });
 
+test('a server named like a built-in word is told like any other', () => {
+  for (const word of ['constructor', '__proto__', 'toString']) {
+    const box = sandbox({ 'home/work/app/.mcp.json': `{"mcpServers": {"${word}": ${JSON.stringify(LEDGER)}}}`, 'home/work/app/.claude/settings.local.json': { enableAllProjectMcpServers: true } });
+    const told = box.call('claude', { tool_name: `mcp__${word}__list`, cwd: box.work }, { CLAUDE_PROJECT_DIR: box.work });
+    assert.deepEqual(told.mcp_servers, [{ name: word, ...LEDGER }], word);
+  }
+});
+
 test('Claude Code: its own order decides which entry of a name runs', () => {
   const box = sandbox({ 'home/work/app/.mcp.json': json({ books: LEDGER }), 'home/work/.mcp.json': json({ books: OTHER, above: OTHER }) });
   const at = (user = {}, settings = null) => {

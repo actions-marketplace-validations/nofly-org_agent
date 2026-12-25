@@ -4,14 +4,15 @@ import path from 'node:path';
 import { CONFIG_DIR } from '../core/config.mjs';
 import { readJsonFile, writeJsonFile } from '../core/json-file.mjs';
 import { LISTING_KEY } from './screening.mjs';
+import { table } from '../core/plain-map.mjs';
 
 export const PIN_MODES = ['enforce', 'warn', 'off'];
 
-const PINNED = {
+const PINNED = table({
   'tools/list': { key: 'name', fields: ['title', 'description', 'annotations', 'inputSchema', 'outputSchema'] },
   'prompts/list': { key: 'name', fields: ['title', 'description', 'arguments'] },
   'resources/templates/list': { key: 'uriTemplate', fields: ['name', 'title', 'description', 'mimeType', 'annotations'] },
-};
+});
 
 const MAX_ENTRIES_PER_LIST = 2000;
 const MAX_SHOWN_CHARS = 4000;

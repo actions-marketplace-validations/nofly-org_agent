@@ -60,7 +60,7 @@ function packageScripts(dir, read) {
   const text = safeRead(read, path.join(dir, 'package.json'));
   if (!text) return null;
   try {
-    const scripts = JSON.parse(text)?.scripts;
+    const scripts = JSON.parse(text.replace(/^\ufeff/, ''))?.scripts;
     return scripts && typeof scripts === 'object' ? scripts : null;
   } catch {
     return null;

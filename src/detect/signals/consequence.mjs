@@ -1,3 +1,5 @@
+import { table } from '../../core/plain-map.mjs';
+
 const SEVERE_VERB = /\b(delete|destroy|drop|purge|revoke|terminate|shutdown|wipe|erase|truncate|force[-_]?push)\b/i;
 
 const RM_COMMAND = /(?<![-\w])rm\b/i;
@@ -12,7 +14,7 @@ const PRIVILEGED_TARGET =
   /\b(admin|administrator|owner|owners|root|superuser|orgadmin|administratoraccess|poweruser|cluster[-_]?admin|iam:\*)\b/i;
 
 const PERSISTENCE_TARGET =
-  /(^|[\\/])\.(ssh|aws|kube)[\\/]|(^|[\\/])\.nofly[\\/]config\.json|authorized_keys|\.bashrc|\.zshrc|\.profile|crontab|[\\/]etc[\\/](sudoers|passwd|shadow)|systemd|(^|[\\/])\.env(?:rc)?(?:\.|$|["'\s,;}\]])/i;
+  /(^|[\\/])\.(ssh|aws|kube)[\\/]|(^|[\\/])\.nofly[\\/]config\.json|authorized_keys|\.bashrc|\.zshrc|\.profile|crontab(?!\s+(?:-u\s+\S+\s+)?-l\b)|[\\/]etc[\\/](sudoers|passwd|shadow)|systemd|(^|[\\/])\.env(?:rc)?(?:\.|$|["'\s,;}\]])/i;
 
 export function isPersistenceTarget(target) {
   return PERSISTENCE_TARGET.test(String(target ?? ''));
@@ -71,7 +73,7 @@ const MANDATE_WRITE_WORDS = new Set(['create', 'sign', 'submit', 'issue', 'autho
 
 const MANDATE_READ_WORDS = new Set(['get', 'read', 'list', 'fetch', 'verify', 'validate', 'check', 'view', 'show', 'describe', 'lookup', 'search', 'query', 'inspect', 'status']);
 
-const MANDATE_KIND_WORDS = { intent: 'intent', cart: 'cart', payment: 'payment' };
+const MANDATE_KIND_WORDS = table({ intent: 'intent', cart: 'cart', payment: 'payment' });
 
 function mandateWords(tool) {
   const leaf = String(tool ?? '').replace(/^mcp__[^_]+__/, '');

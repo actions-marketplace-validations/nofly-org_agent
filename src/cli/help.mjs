@@ -3,9 +3,10 @@ import { COMMANDS } from './registry.mjs';
 import { didYouMean } from './suggestions.mjs';
 import { EXIT_USAGE } from '../core/exit-codes.mjs';
 import { bold, cyan, dim, red } from '../core/terminal.mjs';
+import { table } from '../core/plain-map.mjs';
 
 const ANSI = /\x1b\[[0-9;]*m/g;
-const HELP_NAMES = { 'agent-id': 'agent-identity', 'mcp-guard': 'mcp guard' };
+const HELP_NAMES = table({ 'agent-id': 'agent-identity', 'mcp-guard': 'mcp guard' });
 
 function commandLines(text, command) {
   const lines = text.split('\n');

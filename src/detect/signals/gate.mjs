@@ -19,6 +19,7 @@ import { frameworkFindings } from './agent-graph-surface.mjs';
 import { agentFrameworkOf } from './agent-frameworks.mjs';
 import { classifyMemoryPath } from './memory-locations.mjs';
 import { surfaceFindings } from './surface-rules.mjs';
+import { configReadings, withoutByteOrderMark } from './config-reading.mjs';
 
 const MEMORY_BASENAMES = new Set(['memory.md', 'mem0.json', 'letta_memory.json', 'memgpt_memory.json']);
 
@@ -67,7 +68,24 @@ function frameworkOf(kind, path, content) {
   return null;
 }
 
+const VALUE_CHECKS = ['shell', 'injection', 'secret', 'egress'];
+
 export function localGate(content, { kind, path } = {}) {
+  const text = withoutByteOrderMark(String(content ?? ''));
+  const graded = gradeText(text, { kind, path });
+  const { plain, values } = configReadings(text, path);
+  const more = plain === text ? [] : gradeText(plain, { kind, path }).findings;
+  if (values && !governedKindFor(kind, path) && !guardrailOf(kind, path, text) && !LOW_CODE.has(frameworkOf(kind, path, text)?.framework)) {
+    for (const f of localScan(values.text, { categories: VALUE_CHECKS }).findings) more.push({ severity: f.severity, title: f.label, remediationText: undefined, line: values.lineOf(f.line ?? 1) });
+  }
+  const seen = new Set(graded.findings.map((f) => f.title));
+  const added = more.filter((f) => !seen.has(f.title) && seen.add(f.title));
+  if (!added.length) return graded;
+  const findings = [...graded.findings, ...added];
+  return { ...grade(findings), findings };
+}
+
+function gradeText(content, { kind, path }) {
   const findings = [];
   const push = (severity, title, remediationText, line) => findings.push({ severity, title, remediationText, ...(line ? { line } : {}) });
   const framework = frameworkOf(kind, path, content);

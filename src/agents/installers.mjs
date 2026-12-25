@@ -8,8 +8,9 @@ import { VERSION } from '../core/version.mjs';
 import { CLINE_EVENTS, clineHookDirs, copilotHookFile, hasFlatHook, hasGroupedHook } from './hook-files.mjs';
 import { matcherFor } from './vendor-tools.mjs';
 import { readFailure, readRegularText } from '../core/safe-read.mjs';
+import { table } from '../core/plain-map.mjs';
 
-export const AGENT_LABELS = {
+export const AGENT_LABELS = table({
   claude: 'Claude Code',
   cursor: 'Cursor',
   windsurf: 'Windsurf',
@@ -29,16 +30,16 @@ export const AGENT_LABELS = {
   goose: 'Goose',
   opencode: 'OpenCode',
   amp: 'Amp',
-};
+});
 
 export const AGENT_KEYS = Object.keys(AGENT_LABELS);
 
-export const NO_HOOK_AGENTS = {
+export const NO_HOOK_AGENTS = table({
   zed: { label: 'Zed', why: 'Zed has no tool hook - only fixed allow, confirm and deny rules - so NoFly cannot screen its tool calls.' },
   continue: { label: 'Continue', why: 'Continue has no tool hook - only fixed allow, ask and exclude rules in ~/.continue/permissions.yaml - so NoFly cannot screen its tool calls.' },
   roo: { label: 'Roo Code', why: 'Roo Code has no tool hook, so NoFly cannot screen its tool calls.' },
   trae: { label: 'Trae', why: 'NoFly has no hook installer for Trae, so it cannot screen its tool calls.', proxy: false },
-};
+});
 
 export function noHookNote(key) {
   const a = NO_HOOK_AGENTS[key];
@@ -158,7 +159,7 @@ export function installCodexAt(file, portable) {
   return { file, changed };
 }
 
-export const AGENT_INSTALLERS = {
+export const AGENT_INSTALLERS = table({
   claude(global) {
     const portable = !global;
     const dir = global ? path.join(homeDir(), '.claude') : path.join(process.cwd(), '.claude');
@@ -536,7 +537,7 @@ export const AGENT_INSTALLERS = {
     const file = global ? path.join(ampConfigDir(), 'plugins', 'nofly.ts') : path.join(process.cwd(), '.amp', 'plugins', 'nofly.ts');
     return { ...writeOwnedText(file, ampPlugin(!global)), note: 'Amp runs plugins in the CLI - run "plugins: reload" from its command palette, or restart it.' };
   },
-};
+});
 
 const HOOK_TIMEOUT_SEC = 30;
 
@@ -919,7 +920,7 @@ export const AGENT_UNINSTALLERS_AT = {
   codex: (file) => uninstallJson(file, (cfg) => nestedStrip(stripGrouped)(cfg) + stripEvents(cfg, stripGrouped)),
 };
 
-export const AGENT_UNINSTALLERS = {
+export const AGENT_UNINSTALLERS = table({
   claude: (global) => uninstallJson(homeOrCwd(global, '.claude', 'settings.json'), nestedStrip(stripGrouped)),
   codex: (global) => AGENT_UNINSTALLERS_AT.codex(homeOrCwd(global, '.codex', 'hooks.json')),
   gemini: (global) => uninstallJson(homeOrCwd(global, '.gemini', 'settings.json'), nestedStrip(stripGrouped)),
@@ -1039,7 +1040,7 @@ export const AGENT_UNINSTALLERS = {
     const removed = removeOwned(file, (t) => PLUGIN_MARK_RE.test(t));
     return { file, changed: removed > 0, removed };
   },
-};
+});
 
 function removeOwned(file, owned) {
   let text = null;

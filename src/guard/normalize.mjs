@@ -1,3 +1,6 @@
+import { table } from '../core/plain-map.mjs';
+import { parsePayloadJson } from './payload.mjs';
+
 
 export function normalizeGuardInput(agent, payload) {
   const shaped = normalizeGuardShape(agent, payload);
@@ -32,7 +35,7 @@ export function parentSessionFrom(agent, payload) {
 export function objectArgs(v) {
   if (typeof v !== 'string') return v;
   try {
-    const parsed = JSON.parse(v);
+    const parsed = parsePayloadJson(v);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
   } catch {
   }
@@ -257,7 +260,7 @@ function droidTool(name, input) {
   }
 }
 
-const CRUSH_TOOL = { bash: 'Bash', edit: 'Edit', multiedit: 'MultiEdit', write: 'Write', view: 'Read', fetch: 'WebFetch', ls: 'LS', glob: 'Glob', grep: 'Grep', agent: 'Task' };
+const CRUSH_TOOL = table({ bash: 'Bash', edit: 'Edit', multiedit: 'MultiEdit', write: 'Write', view: 'Read', fetch: 'WebFetch', ls: 'LS', glob: 'Glob', grep: 'Grep', agent: 'Task' });
 
 function crushShape(payload) {
   const raw = String(payload.tool_name ?? '');
@@ -368,7 +371,7 @@ function ampShape(payload) {
 function jsonOrText(value) {
   if (typeof value !== 'string') return value;
   try {
-    return JSON.parse(value);
+    return parsePayloadJson(value);
   } catch {
     return value;
   }

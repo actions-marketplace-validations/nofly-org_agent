@@ -4,11 +4,12 @@ import { VERSION } from '../core/version.mjs';
 import { KNOWN_FLAGS, parseFlags } from './flags.mjs';
 import { ADMIN_VERBS, COMMANDS } from './registry.mjs';
 import { didYouMean } from './suggestions.mjs';
+import { table } from '../core/plain-map.mjs';
 
 const GUARD_COMMANDS = new Set(['tool-guard', 'result-guard', 'prompt-guard', 'plan-guard', 'session-guard', 'context-guard', 'answer-guard', 'elicitation-guard']);
 const PASSTHROUGH_COMMANDS = new Set(['mcp-guard']);
 
-const COMMAND_SWITCHES = { protect: ['project'], doctor: ['project'] };
+const COMMAND_SWITCHES = table({ protect: ['project'], doctor: ['project'] });
 
 export async function main() {
   const [, , command, ...rest] = process.argv;
