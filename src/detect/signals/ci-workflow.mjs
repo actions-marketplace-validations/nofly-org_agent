@@ -1,4 +1,4 @@
-import { parseYaml } from '../../core/yaml-lite.mjs';
+import { parseYaml, parseYamlTogether } from '../../core/yaml-lite.mjs';
 import { aiStepOf, ciVendorOf,                            } from './ci-model.mjs';
 
 export { CI_PATH_RE, aiStepOf, ciVendorOf,                                             } from './ci-model.mjs';
@@ -88,7 +88,7 @@ export function ciWorkflowModel(path        , src        , resolve              
   const vendor = ciVendorOf(path);
   if (!vendor) return null;
   if (vendor === 'jenkins') return { vendor, parsed: false, ...readScripted(vendor, src, null) };
-  const doc = obj(parseYaml(src));
+  const doc = obj(vendor === 'gitlab' ? parseYamlTogether(src) : parseYaml(src));
   if (!doc) return { vendor, parsed: false, ...readScripted(vendor, src, null) };
   return { vendor, parsed: true, ...(vendor === 'github' ? readGithub(doc, resolve) : readScripted(vendor, src, doc)) };
 }

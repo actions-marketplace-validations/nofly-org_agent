@@ -3,6 +3,7 @@
 
 import { approvalFindings } from './agent-approvals.mjs';
 import { directiveFindings } from './agent-directives.mjs';
+import { environmentSettingFindings } from './agent-environment.mjs';
 import { localMcp } from './artifacts.mjs';
 import { downloadedLoadFindings } from './downloaded-loads.mjs';
 import { hookCommandFindings } from './hook-commands.mjs';
@@ -17,6 +18,7 @@ export function surfaceFindings(content, { kind, path } = {}) {
   const out = [];
   if (!NOT_SETTINGS.has(kind)) {
     out.push(...approvalFindings(text, { path: p }));
+    out.push(...environmentSettingFindings(text, { path: p }));
     out.push(...hookCommandFindings(text));
     // agent settings that also declare MCP servers (Gemini CLI, VS Code) get the MCP checks too
     if (kind === 'hook') out.push(...localMcp(text, { path: p }));

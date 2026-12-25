@@ -18,7 +18,8 @@ import { machineSessionCredential, storedMachineBinding } from '../core/machine-
 import { boundedLocalScan, classifyConsequence, downrankCodeContext, grade, installFindings, isPersistenceTarget, localScan } from '../detect/guard-signals.mjs';
 import { argPayloadFindings } from '../detect/signals/arg-payloads.mjs';
 import { SEV_RANK } from '../detect/signals/severity.mjs';
-import { LOCAL_READ_TOOLS, SHELL_TOOLS_RE, WRITE_TOOLS, actedInput, callSubjectTypes, guardNeedsServer, guardTargetPath, guardText, guardTouchedPaths } from './classify.mjs';
+import { LOCAL_READ_TOOLS, SHELL_TOOLS_RE, WRITE_TOOLS, actedInput, callSubjectTypes, commandRunBy, guardNeedsServer, guardTargetPath, guardText, guardTouchedPaths, MCP_WRITE_LEAF, namesTooManyFiles } from './classify.mjs';
+import { isStartupFile, writtenConfigFindings } from './written-config.mjs';
 import { patchTextOf, shellCommandOf } from './command-text.mjs';
 import { runTargets } from './run-targets.mjs';
 import { redactLocally } from '../detect/local-redact.mjs';
@@ -58,10 +59,16 @@ function failOpenOnSevere() {
 function unscreenedSevere(normalized, tool, input) {
   if (failOpenOnSevere()) return false;
   if (WRITE_TOOLS.has(tool)) return writeIsSevere(tool, input);
+  const leaf = String(tool ?? '').startsWith('mcp__') ? tool.split('__').slice(2).join('__') : '';
+  if (leaf && MCP_WRITE_LEAF.test(leaf) && guardTouchedPaths(tool, input).some(isStartupFile)) return true;
+  if (namesTooManyFiles(shellCommandOf(input))) return true;
+  const command = commandRunBy(tool, input);
   return classifyConsequence({
     tool,
-    args: guardText(tool, actedInput(tool, input)),
-    isShell: typeof input?.command === 'string',
+    args: command || guardText(tool, input),
+    isShell: !!command,
+    windows: process.platform === 'win32' && !/^bash$/i.test(tool || ''),
+    input,
   }) === 'severe';
 }
 
@@ -179,7 +186,7 @@ function screenLocally(normalized, tool, input, agent) {
 
   let findings = [...scan.findings, ...localInstallFindings(tool, acted), ...localFlowFindings(agent, normalized, tool, acted), ...argPayloadFindings(tool, input)];
   if (allowlisted) findings = [];
-  else if (isWrite) findings = markedWrite(downrankCodeContext(scan.findings), { agent, normalized, tool });
+  else if (isWrite) findings = [...markedWrite(downrankCodeContext(scan.findings), { agent, normalized, tool }), ...writtenConfigFindings(tool, input, normalized)];
 
   const top = findings.reduce((worst, f) => ((SEV_RANK[f.severity] ?? 0) > (SEV_RANK[worst?.severity] ?? 0) ? f : worst), null);
   return { ...grade(findings), top, findings };

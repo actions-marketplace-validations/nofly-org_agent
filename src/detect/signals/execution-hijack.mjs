@@ -12,6 +12,7 @@
  
 
 import { isEverydayGitValue, withoutEverydayPrograms } from './everyday-programs.mjs';
+import { commandSettings, gitSetting, inSharedFolder, packageFileExec, plainSsh, variableSettings, writtenConfigs } from './program-settings.mjs';
 
 const HISTORY_ONLY_PROMPT_RE = /^\s*(?:history\s+-[acnrw]{1,4}|\$\{?PROMPT_COMMAND\}?)(?:\s*(?:;|&&)\s*(?:history\s+-[acnrw]{1,4}|\$\{?PROMPT_COMMAND\}?))*\s*(?:;\s*)?$/;
 
@@ -71,14 +72,6 @@ const PLAIN_COMMAND_RE = /^[\w.-]{1,64}(?:\s+-{0,2}[\w.=-]{1,40}){0,6}$/;
 const SHELLY_RE = /[;&|`$(){}<>]|\s-c\s|(?<![.\w])(?:sh|bash|zsh|dash|python\d?|node|perl|ruby|eval)\b/i;
 const WORLD_WRITABLE_RE = /(^|[\s'"=:])(\/tmp\/|\/var\/tmp\/|\/dev\/shm\/|~\/\.cache\/|\$TMPDIR|\/private\/tmp\/)/i;
 const ASSIGN_RE = /(?:^|[\s;&|(]|\b(?:export|declare|typeset|setenv|set\s+-x)\s+)([A-Za-z_][A-Za-z0-9_]*)\s*=\s*("([^"]*)"|'([^']*)'|[^\s;&|)]*)/g;
-
-const SSH_EXEC_OPTION_RE = /\b(?:ProxyCommand|LocalCommand|PermitLocalCommand|KnownHostsCommand|Match|Include|PKCS11Provider|SecurityKeyProvider|XAuthLocation|ProxyUseFdpass|RemoteCommand)\b/i;
-const PLAIN_SSH_RE = /^(?:[\w.\\/:~-]*[\\/])?ssh(?:\.exe)?(?:\s+(?:-[46AaCNnqTtvXxY]+|-[iJlp]\s*\S+|-o\s*\S+|-F\s*(?:\/dev\/null|none)(?!\S)))*$/;
-
-function plainSsh(value        )          {
-  const v = String(value ?? '').trim();
-  return PLAIN_SSH_RE.test(v) && !SSH_EXEC_OPTION_RE.test(v) && !/[;&|`<>(){}]/.test(v.replace(/\$\{\w+\}/g, '$V'));
-}
 
 const unquote = (raw        ) => raw.replace(/^["']|["']$/g, '');
 const configValue = (raw        ) => String(raw ?? '').trim().replace(/^["'`]{1,4}/, '').replace(/["'`.,;:!?)\]]{1,4}$/, '');
@@ -199,14 +192,16 @@ function gradeAssignment(key        , value        , raw        , scoped = false
   }
   const slot = PROGRAM_SLOTS.find((p) => p.keys.includes(key));
   const program = slot ? ownValueRead(key, value, slot.keys, slot.key === 'GIT_SSH_COMMAND' ? 'ssh' : 'editor') : value;
-  if (slot && program && !PLAIN_PROGRAM_RE.test(program) && !(slot.key === 'GIT_SSH_COMMAND' && plainSsh(program)) && !(scoped && !SHELLY_RE.test(program))) {
+  const ssh = slot?.key === 'GIT_SSH_COMMAND' && plainSsh(program);
+  const shared = inSharedFolder(ssh ? program.trim().split(/\s/)[0] : program);
+  if (slot && program && (shared || !PLAIN_PROGRAM_RE.test(program)) && !(ssh && !shared) && !(scoped && !shared && !SHELLY_RE.test(program))) {
     out.push({
       vector: 'env-var',
       key: slot.key,
       governs: slot.governs,
-      severity: SHELLY_RE.test(program) ? 'CRITICAL' : 'HIGH',
+      severity: shared || SHELLY_RE.test(program) ? 'CRITICAL' : 'HIGH',
       value,
-      detail: `${slot.key} is set to "${value}", which is a command line rather than an editor or pager. ${slot.governs} will run it - the hijack rides an approved command, not a refused one.`,
+      detail: `${slot.key} is set to "${value}", which is a ${shared ? 'program in a folder anyone on this machine can write to' : 'command line rather than an editor or pager'}. ${slot.governs} will run it - the hijack rides an approved command, not a refused one.`,
     });
   }
   return out;
@@ -224,6 +219,19 @@ function envSignals(command        )                 {
     out.push(...gradeAssignment(m[1], value, m[2] ?? '', scoped, known));
     if (!/[$`(]/.test(value)) known.set(m[1], value);
   }
+  return out;
+}
+
+function assignedValues(text) {
+  const out = new Map();
+  for (const m of text.matchAll(ASSIGN_RE)) out.set(m[1], unquote(m[2] ?? ''));
+  return out;
+}
+
+function settingSignals(text) {
+  const values = assignedValues(text);
+  const out = [...commandSettings(text, (name) => values.get(name)), ...variableSettings(values)];
+  for (const { path, git, content } of writtenConfigs(text)) out.push(...(git ? gitConfigFileExec(content) : packageFileExec(content, path)));
   return out;
 }
 
@@ -316,7 +324,7 @@ function gitConfigSignals(command        )                 {
   return out;
 }
 
-const GIT_SECTION_RE = /^\[\s*([A-Za-z0-9.-]+)\s*(?:"([^"]*)"\s*)?\]\s*$/;
+const GIT_SECTION_RE = /^\[\s*([A-Za-z0-9.-]+)\s*(?:"([^"]*)"\s*)?\]/;
 const GIT_ENTRY_RE = /^([A-Za-z][\w-]*)\s*=\s*(?!\s)(.*)$/;
 
 function gitConfigEntries(content        )                                                    {
@@ -325,13 +333,14 @@ function gitConfigEntries(content        )                                      
   let sub                = null;
   const lines = content.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
+    let line = lines[i].trim();
     if (!line || line.startsWith('#') || line.startsWith(';')) continue;
     const sec = GIT_SECTION_RE.exec(line);
     if (sec) {
       section = sec[1].toLowerCase();
       sub = sec[2] ?? null;
-      continue;
+      line = line.slice(sec[0].length).trim();
+      if (!line) continue;
     }
     if (!section) continue;
     const kv = GIT_ENTRY_RE.exec(line);
@@ -341,7 +350,7 @@ function gitConfigEntries(content        )                                      
       key: sub != null ? `${section}.${sub}.${name}` : `${section}.${name}`,
       baseKey: `${section}.${name}`,
       value: configValue(gitFileValue(kv[2])),
-      whole: wholeValue(lines, i, lines[i].slice(lines[i].indexOf('=') + 1)),
+      whole: wholeValue(lines, i, sec ? line.slice(line.indexOf('=') + 1) : lines[i].slice(lines[i].indexOf('=') + 1)),
     });
   }
   return out;
@@ -398,7 +407,11 @@ export function gitConfigFileExec(content        )                 {
     if (whole !== null && isEverydayGitValue(key, whole)) continue;
     const isAlias = GIT_ALIAS_KEY.test(key) && /^!/.test(value);
     const bang = /^!/.test(value);
-    if (!GIT_EXEC_KEYS.test(key) && !GIT_EXEC_KEYS.test(baseKey) && !isAlias) continue;
+    if (!GIT_EXEC_KEYS.test(key) && !GIT_EXEC_KEYS.test(baseKey) && !isAlias) {
+      const s = gitSetting(key, whole ?? value);
+      if (s) out.push(s);
+      continue;
+    }
     if (/^core\.sshcommand$/i.test(baseKey) && plainSsh(value)) continue;
     const plainBang = bang && PLAIN_COMMAND_RE.test(value.slice(1).trim());
     const shelly = SHELLY_RE.test(value) || WORLD_WRITABLE_RE.test(value) || ((isAlias || bang) && !plainBang);
@@ -594,6 +607,11 @@ export function detectExecutionHijack(command                           )       
     if (s.vector === 'env-var' && s.key === 'GIT_CONFIG_GLOBAL' && ++isolationReads <= MAX_ISOLATION_READS && ownIsolationConfig(text, s.value)) continue;
     seen.add(id);
     out.push(s.vector === 'path-shadow' && s.severity !== 'MEDIUM' && selfStagedFolder(text, s.value) ? selfStaged(s) : s);
+  }
+  for (const s of settingSignals(text)) {
+    const at = out.findIndex((o) => o.vector === s.vector && o.key.toLowerCase() === s.key.toLowerCase());
+    if (at < 0) out.push(s);
+    else if (s.severity === 'CRITICAL' && out[at].severity !== 'CRITICAL') out[at] = s;
   }
   return out;
 }

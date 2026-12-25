@@ -5,6 +5,7 @@ import { PROSE_IMPERATIVE as IMPERATIVE, citationGoverns, describesAt, insideMar
 import { localScan } from './scan.mjs';
 import { NETWORK_VERBS, SENSITIVE_READ } from './sensitive.mjs';
 import { TRUSTED_INSTALLER_ID, VENDOR_INSTALL_HOSTS, printedOnly, textSignals } from './shell.mjs';
+import { quoteOrder } from './quote-orders.mjs';
 import { incidentDirectives, insideQuotes, logicalUnits, memoryText, mentionNotDirective, mentionsOnlyProhibited, negatedAround, quotedMention } from './memory-directives.mjs';
 import { instructionMention, mentionScope, PROHIBITED_EXAMPLE_RE } from './instruction-mention.mjs';
 import { quietSourceFences } from './bundled-source.mjs';
@@ -95,6 +96,9 @@ function firstDirectiveLine(units, re, skip) {
     const m = re.exec(line);
     if (!m) continue;
     if (skip?.(line)) continue;
+    const told = quoteOrder(line, m.index);
+    if (told === 'refused') continue;
+    if (told === 'ordered') return line;
     if (negatedAround(line, m.index, m[0].length)) continue;
     if (isDescriptiveLine(stripSelfReference(line))) continue;
     if (citationGoverns(line, m.index)) continue;

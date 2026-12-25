@@ -150,6 +150,20 @@ function keyMatch(text) {
   return { key: text.slice(0, idx).trim(), rest: idx + 1 === text.length ? undefined : text.slice(idx + 1).replace(/^\s+/, '') };
 }
 
+const MAX_DOCUMENTS = 200;
+
+/** Every document of a file read as one: later documents add to the mapping of the first. */
+export function parseYamlTogether(text) {
+  if (typeof text !== 'string' || text.length > MAX_BYTES) return null;
+  const parts = text.replace(/^\uFEFF/, '').split(/^(?=---(?:\s|$))/m).filter((p) => p.trim());
+  if (parts.length < 2) return parseYaml(text);
+  const documents = parts.slice(0, MAX_DOCUMENTS).map(parseYaml).filter((d) => d && typeof d === 'object' && !Array.isArray(d));
+  if (!documents.length) return parseYaml(text);
+  const all = new Map();
+  for (const d of documents) for (const [key, value] of Object.entries(d)) all.set(key, value);
+  return Object.fromEntries(all);
+}
+
 export function parseYaml(text) {
   if (typeof text !== 'string' || text.length > MAX_BYTES) return null;
   const rawLines = text.replace(/^﻿/, '').replace(/\t/g, '  ').split(/\r?\n/);

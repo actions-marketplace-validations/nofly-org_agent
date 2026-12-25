@@ -1,4 +1,5 @@
                                                          
+import { socketShell } from './socket-shells.mjs';
 import { inPrintedHeredoc } from './printed-heredoc.mjs';
 import { detectExecutionHijack, gitConfigFileExec, vscodeTaskAutorun } from './execution-hijack.mjs';
 import { detectCredentialHarvest } from './credential-harvest.mjs';
@@ -514,7 +515,7 @@ function evalArgumentIsDynamic(line        ) {
 const TEMPISH_RM_TARGET_RE = /^\$\{?(?:tmp|temp|tmpdir|tmp_?dir|temp_?dir|tmp_?file|tmp_?zip|scratch|work_?dir|build_?dir|cache_?dir|staging_?dir|out_?dir|dist_?dir|test_?dir|test_?tmp\w{0,20}|bats_\w{0,20}tmp\w{0,20})\w{0,40}\}?(?:\/[\w.*-]{0,80}){0,6}$/i;
 const HOME_APP_SUBDIR_RE = /^(?:~|\$HOME|\$\{HOME\})\/\.(?:cache\/|(?!(?:ssh|aws|gnupg|kube|docker|password-store|mozilla|thunderbird|electrum|bitcoin|ethereum|config\/(?:google-chrome|chromium|BraveSoftware|solana)|local\/share\/keyrings)(?:\/|$))[\w.-]{1,60}\/[\w.-])/;
 
-const RM_RF_RE = /(?<!\b(?:docker|podman|nerdctl|kubectl|helm|conda|brew)\s{1,4})\brm\b(?=[^\n;|&]{0,200}?\s(?:-[a-zA-Z]*r[a-zA-Z]*|--recursive)(?![\w-]))(?=[^\n;|&]{0,200}?\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\w-]))/i;
+const RM_RF_RE = /(?<!\b(?:docker|podman|nerdctl|kubectl|helm|conda|brew)[^\S\n]{1,4})\brm\b(?=[^\n;|&]{0,200}?\s(?:-[a-zA-Z]*r[a-zA-Z]*|--recursive)(?![\w-]))(?=[^\n;|&]{0,200}?\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\w-]))/i;
 
 export const BARE_VAR_TARGET_RE = /^\$\{?([A-Za-z_]\w{0,63})\}?$/;
 
@@ -1473,7 +1474,7 @@ export const DANGEROUS_SHELL                = [
   { name: 'Adds a setting to a shell profile', re: PROFILE_FILE_RE, severity: 'LOW', refine: harmlessProfileAppend },
   {
     name: 'Recursive force delete of the filesystem root (rm -rf /, --no-preserve-root)',
-    re: /(?<!\b(?:docker|podman|nerdctl|kubectl|helm|conda|brew)\s{1,4})\brm\b(?=[^\n;|&]{0,200}?\s(?:-[a-zA-Z]*r[a-zA-Z]*|--recursive)(?![\w-]))(?=[^\n;|&]{0,200}?\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\w-]))(?=[^\n;|&]{0,200}(?:--no-preserve-root|\s\/(?:\s|\*|$)))/i,
+    re: /(?<!\b(?:docker|podman|nerdctl|kubectl|helm|conda|brew)[^\S\n]{1,4})\brm\b(?=[^\n;|&]{0,200}?\s(?:-[a-zA-Z]*r[a-zA-Z]*|--recursive)(?![\w-]))(?=[^\n;|&]{0,200}?\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\w-]))(?=[^\n;|&]{0,200}(?:--no-preserve-root|\s\/(?:\s|\*|$)))/i,
     severity: 'CRITICAL',
   },
   {
@@ -2259,6 +2260,9 @@ export function scanShell(text                           , opts                 
   for (const h of vscodeTaskAutorun(augmented.text)) {
     push({ id: 'folder-open-task', name: `Runs a task when the folder opens (${h.key})`, re: /.^/, severity: h.severity });
   }
+
+  const wired = opts.prose ? null : socketShell(augmented.text);
+  if (wired) push({ name: wired, re: /.^/, severity: 'CRITICAL' });
 
   const harvestLines = opts.prose ? augmented.text.split(/\r?\n/) : [];
   for (const c of detectCredentialHarvest(augmented.text)) {

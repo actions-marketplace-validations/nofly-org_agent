@@ -57,7 +57,9 @@ export function shellRedirectPaths(cmd) {
   return out;
 }
 
-export function shellWritePaths(cmd) {
+const MAX_WRITE_PATHS = 5000;
+
+function allWritePaths(cmd) {
   const text = String(cmd ?? '');
   const out = shellRedirectPaths(text);
 
@@ -68,7 +70,17 @@ export function shellWritePaths(cmd) {
       if (t.includes('/') || t.includes('\\') || /^[\w.-]+\.(?:json|jsonc|toml|ya?ml|md|mdc)$/i.test(t)) out.push(t.replace(/\\/g, '/'));
     }
   }
-  return [...new Set(out)].slice(0, 40);
+  return [...new Set(out)];
+}
+
+export function shellWritePaths(cmd) {
+  return allWritePaths(cmd).slice(0, MAX_WRITE_PATHS);
+}
+
+/** Whether a command names more files than the hook looks at one by one. */
+export function namesTooManyFiles(cmd) {
+  const text = String(cmd ?? '');
+  return text.length > MAX_WRITE_PATHS * 2 && allWritePaths(text).length > MAX_WRITE_PATHS;
 }
 
 const POSIX_SHELL_TOOL = /^bash$/i;
@@ -89,6 +101,17 @@ export function actedInput(tool, input = {}, platform = process.platform) {
   const command = argvCommand(argv);
   const acted = withoutQuotedMessages(command);
   return acted === command ? i : { ...i, cmd: undefined, argv: undefined, command: acted };
+}
+
+/** The command a call runs, from a shell tool or an MCP tool that runs one, with the text it only carries blanked. */
+export function commandRunBy(tool, input = {}) {
+  const i = input ?? {};
+  const t = String(tool ?? '');
+  if (SHELL_TOOLS_RE.test(t)) return shellCommandOf(actedInput(t, i)) || shellCommandOf(i);
+  const leaf = t.startsWith('mcp__') ? t.split('__').slice(2).join('__') : '';
+  if (leaf && MCP_PROCESS_INPUT_LEAF.test(leaf) && typeof i.input === 'string') return i.input;
+  if (leaf && !MCP_EXEC_LEAF.test(leaf)) return '';
+  return typeof i.command === 'string' || Array.isArray(i.command) || leaf ? shellCommandOf(i) : '';
 }
 
 export function guardText(tool, input) {
@@ -146,7 +169,7 @@ export function guardTouchedPaths(tool, input = {}) {
     } catch {
     }
   }
-  return [...new Set([...out, ...resolved])].slice(0, 60);
+  return [...new Set([...out, ...resolved])];
 }
 
 export const LOCAL_READ_TOOLS = new Set(['Read', 'Grep', 'Glob', 'NotebookRead', 'LS']);
@@ -183,7 +206,7 @@ export function guardNeedsServer(tool, input, hasIdentity, opts = {}) {
   if (SHELL_TOOLS_RE.test(tool || '')) {
     const cmd = shellCommandOf(input);
     if (EGRESS_CMD_RE.test(cmd)) return true;
-    if (agentCliSpawn(cmd) || mayAddAgentFile(cmd)) return true;
+    if (agentCliSpawn(cmd) || mayAddAgentFile(cmd) || namesTooManyFiles(cmd)) return true;
     if (/\bmcp\s+add\b|claude\s+mcp\b|@modelcontextprotocol\b|\bmcp[-_]server\b/i.test(cmd)) return true;
   }
   const url = input?.url ?? input?.uri ?? input?.href ?? input?.endpoint;
@@ -192,7 +215,7 @@ export function guardNeedsServer(tool, input, hasIdentity, opts = {}) {
   return serverScreened(candidates) || subjectEscalation(candidates, opts.subjectTypes);
 }
 
-const MCP_WRITE_LEAF = /(?:^|_)(?:write|create|edit|append|patch|put|save|upsert|move|copy|rename)(?:_|$)/i;
+export const MCP_WRITE_LEAF = /(?:^|_)(?:write|create|edit|append|patch|put|save|upsert|move|copy|rename)(?:_|$)/i;
 const MCP_PROCESS_INPUT_LEAF = /(?:^|_)(?:interact_with_process|send_input|write_stdin|process_input)(?:_|$)/i;
 const HEAD_BYTES = 64 * 1024;
 function diskHead(p, cwd) {

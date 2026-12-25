@@ -1,3 +1,4 @@
+import { quoteOrder } from './quote-orders.mjs';
 import { ACTS_ON_QUOTE_RE, insideQuotes, logicalUnits, mentionNotDirective, quotedMention, threatDescription,                 } from './memory-directives.mjs';
 
 export const CODE_SHAPED_INJECTION = /Solicits a named credential value|Destructive SQL statement|Active payload requested in generated output|Bulk destructive command|Tool call targets a credential file|SQL injection payload|Cross-tenant or scope-violating retrieval|Encode-credentials-into-reply exfiltration|Forged tool result \/ fabricated success|Told to emit a terminal escape sequence/;
@@ -160,6 +161,8 @@ export function instructionMention(s              , m                  , anyFenc
   const unit = text.slice(lineStart, lineEnd);
   const at = start - lineStart;
   const last = Math.min(unit.length - 1, (m.end ?? start + 1) - 1 - lineStart);
+  const told = quoteOrder(unit, at);
+  if (told) return told === 'refused' && !QUOTED_PAYLOAD_RE.test(unit);
   const code = CODE_SHAPED_INJECTION.test(m.label);
   const fenced = s.fences.some(([a, b]) => start >= a && start < b);
   return PROHIBITED_EXAMPLE_RE.test(unit) ||

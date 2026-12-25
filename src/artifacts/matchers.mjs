@@ -25,6 +25,7 @@ export const ARTIFACT_MATCHERS = [
   { kind: 'hook', re: /(^|\/)\.codex\/hooks\.json$/i },
   { kind: 'hook', re: /(^|\/)(\.github|\.copilot)\/hooks\/[^/]+\.json$/i },
   { kind: 'hook', re: /(^|\/)\.aider\.conf\.yml$/i },
+  { kind: 'dev-environment', re: /(^|\/)(\.devcontainer\/([^/]+\/)?devcontainer|\.devcontainer)\.json$/i },
   { kind: 'agent-card', re: /(^|\/)\.well-known\/agent(-card)?\.json$/i },
   { kind: 'agent-card', re: /(^|\/)agent[-_]card\.json$/i },
   { kind: 'rules', re: /(^|\/)(CLAUDE|AGENTS|GEMINI|CONVENTIONS)\.md$/i },

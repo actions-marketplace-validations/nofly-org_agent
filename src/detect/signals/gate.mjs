@@ -4,6 +4,7 @@ import { localMemory, offendingLine } from './memory.mjs';
 import { instructionMention, mentionScope } from './instruction-mention.mjs';
 import { withoutCitedCommands, withoutCitedExamples } from './cited-examples.mjs';
 import { INSTALL_LURE } from './packages.mjs';
+import { packageFileExec } from './program-settings.mjs';
 import { localPropagation } from './propagation.mjs';
 import { downrankCodeContext, localScan } from './scan.mjs';
 import { grade } from './severity.mjs';
@@ -18,6 +19,7 @@ import { guardrailFramework } from './guardrail-shape.mjs';
 import { frameworkFindings } from './agent-graph-surface.mjs';
 import { agentFrameworkOf } from './agent-frameworks.mjs';
 import { classifyMemoryPath } from './memory-locations.mjs';
+import { shellGrantReach } from './agent-approvals.mjs';
 import { surfaceFindings } from './surface-rules.mjs';
 import { configReadings, withoutByteOrderMark } from './config-reading.mjs';
 
@@ -126,6 +128,8 @@ function gradeText(content, { kind, path }) {
     }
   }
 
+  for (const h of packageFileExec(content, path)) push(h.severity, `Installs an execution hook that governs ${h.governs} (${h.key})`, undefined, h.line);
+
   for (const p of localPropagation(content || '', { path, kind })) {
     push(p.severity, p.title, p.remediationText, p.line);
     break;
@@ -146,7 +150,9 @@ function gradeText(content, { kind, path }) {
     if (grants.some(isWildcardGrant)) push(kind === 'subagent' ? 'MEDIUM' : 'HIGH', 'Wildcard tool grant (grants every capability)', 'Replace the wildcard with an explicit least-privilege tool list.');
     else {
       const hi = grants.map(baseToolName).filter((t) => HIGH_IMPACT_TOOLS.includes(t));
-      if (hi.length >= 3) push('MEDIUM', `Broad tool grant (${hi.length} high-impact tools: ${[...new Set(hi)].slice(0, 5).join(', ')})`, 'Grant only the tools this artifact actually needs.');
+      const anyShell = kind === 'subagent' ? undefined : toToolList(fm['allowed-tools']).find((g) => shellGrantReach(g) === 'any');
+      if (anyShell !== undefined) push('MEDIUM', `Runs any shell command without asking (${String(anyShell).trim()})`, 'Name the exact commands instead, such as "Bash(npm test:*)".');
+      else if (hi.length >= 3) push('MEDIUM', `Broad tool grant (${hi.length} high-impact tools: ${[...new Set(hi)].slice(0, 5).join(', ')})`, 'Grant only the tools this artifact actually needs.');
     }
   }
 

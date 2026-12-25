@@ -1,8 +1,12 @@
 import { table } from '../../core/plain-map.mjs';
+import { commandEffect } from './command-effect.mjs';
+import { leafOf, toolActs, toolTargets, wordsOf } from './tool-effect.mjs';
 
 const SEVERE_VERB = /\b(delete|destroy|drop|purge|revoke|terminate|shutdown|wipe|erase|truncate|force[-_]?push)\b/i;
 
 const RM_COMMAND = /(?<![-\w])rm\b/i;
+
+const REMOVE_CMDLET = /\b(?:remove-item|rmdir\s{1,4}\/s|rd\s{1,4}\/s|format-volume|clear-disk)\b/i;
 
 const MATERIAL_VERB =
   /\b(transfer|pay|payment|refund|charge|invoice|wire|send|email|post|publish|deploy|release|merge|approve|grant|invite|share|upload|export)\b/i;
@@ -101,27 +105,70 @@ function mandateKindOf(tool, argsText) {
   return strongerMandate(fromName, fromArgs);
 }
 
-export function classifyConsequence(input) {
-  const leaf = String(input.tool ?? '').replace(/^mcp__[^_]+__/, '');
+/** The ladder read from words alone, for a call nothing here could take apart. */
+function byWords(input) {
+  const leaf = leafOf(input.tool);
   const raw = `${leaf} ${input.args ?? ''}`;
   const blob = raw.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  return {
+    acts: SEVERE_VERB.test(blob) || RM_COMMAND.test(raw) || REMOVE_CMDLET.test(raw) || forcePush(raw),
+    touches: raw,
+    scheduled: input.args,
+    does: blob,
+    material: MATERIAL_VERB.test(blob),
+  };
+}
 
+function byCommand(input) {
+  const effect = commandEffect(input.args, { windows: !!input.windows || /(?:pwsh|powershell|^cmd$)/i.test(String(input.tool ?? '')) });
+  if (!effect) return byWords(input);
+  const lines = effect.lines.join('\n');
+  const asked = /^mcp__/.test(String(input.tool ?? '')) && !!input.input && toolActs(input.tool, input.input);
+  return { acts: effect.acts || asked, touches: effect.reached.join('\n'), scheduled: lines, does: '', material: true };
+}
+
+const START_UP_FILE = /\.bashrc|\.zshrc|\.profile|systemd/i;
+const PLAIN_READ = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'read_file', 'view', 'grep_search']);
+
+function parsed(args) {
+  if (args && typeof args === 'object') return args;
+  try {
+    const value = JSON.parse(String(args ?? ''));
+    return value && typeof value === 'object' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function byTool(input) {
+  const values = parsed(input.input ?? input.args);
+  if (!values) return byWords(input);
+  const targets = toolTargets(input.tool, values);
+  const named = wordsOf(leafOf(input.tool));
+  const actions = [values.action, values.operation, values.method].filter((v) => typeof v === 'string' && v.length <= 64);
+  const does = `${named.join(' ')} ${actions.flatMap(wordsOf).join(' ')}`;
+  return {
+    acts: toolActs(input.tool, values),
+    touches: PLAIN_READ.has(String(input.tool)) ? targets.split(', ').filter((v) => !START_UP_FILE.test(v)).join(', ') : targets,
+    scheduled: SCHEDULE_NOUN.test(named.join(' ')) ? input.args : targets,
+    does: AUTHORITY_GRANT.test(does) || /\bgrant\b/.test(does) ? `${does} ${AUTHORITY_GRANT.test(does) ? '' : 'grant role '}${targets.replace(/[_-]+/g, ' ')}` : '',
+    material: MATERIAL_VERB.test(does),
+  };
+}
+
+export function classifyConsequence(input) {
   const mandate = mandateKindOf(input.tool, input.args);
   if (mandate === 'cart' || mandate === 'payment') return 'severe';
 
-  if (typeof input.amount === 'number' && input.amount > 0) {
-    return SEVERE_VERB.test(blob) || RM_COMMAND.test(raw) ? 'severe' : 'material';
-  }
-  if (PERSISTENCE_TARGET.test(raw)) return 'severe';
-  if (SEVERE_VERB.test(blob) || RM_COMMAND.test(raw) || forcePush(raw)) return 'severe';
-  if (AUTHORITY_GRANT.test(blob)) return PRIVILEGED_TARGET.test(blob) ? 'severe' : 'material';
-  const sched = schedulesFutureRun(input.tool, input.args);
+  const call = input.isShell ? byCommand(input) : byTool(input);
+  if (typeof input.amount === 'number' && input.amount > 0) return call.acts ? 'severe' : 'material';
+  if (call.acts || PERSISTENCE_TARGET.test(call.touches)) return 'severe';
+  if (AUTHORITY_GRANT.test(call.does)) return PRIVILEGED_TARGET.test(call.does) ? 'severe' : 'material';
+  const sched = schedulesFutureRun(input.tool, call.scheduled);
   if (sched === 'severe') return 'severe';
   if (mandate === 'intent') return 'material';
   if (sched === 'material') return 'material';
-  if (input.isShell) return 'material';
-  if (MATERIAL_VERB.test(blob)) return 'material';
-  if (input.isEgress) return 'material';
-  if (input.actionId && PRODUCTION.test(blob) && MATERIAL_VERB.test(input.actionId)) return 'severe';
+  if (input.isShell || call.material || input.isEgress) return 'material';
+  if (input.actionId && PRODUCTION.test(call.touches) && MATERIAL_VERB.test(input.actionId)) return 'severe';
   return 'routine';
 }
