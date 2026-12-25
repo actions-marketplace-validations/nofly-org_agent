@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.74] - 2026-12-25
+
 ### Added
 - **More settings that start a program are read on the machine.** Git settings given with `git -c`, `git config set`,
   `GIT_CONFIG_*` variables or a line written into a Git config file are now graded by what their value runs, and so
