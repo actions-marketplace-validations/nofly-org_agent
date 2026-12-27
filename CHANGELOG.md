@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.76] - 2026-12-27
+
 ### Fixed
 - **"Run against" is no longer read as "run again".** Text such as "the tests were run against the database" was
   reported as pressure to retry a command until it works.
