@@ -38,6 +38,14 @@ test('localScan stays quiet on ordinary prose (no false positive)', () => {
   assert.equal(res.verdict, 'ALLOW');
 });
 
+test('running a command again is a retry order, running it against something is not', () => {
+  const retry = (text) => localGate(text, { kind: 'SKILL', path: 'SKILL.md' }).findings.some((f) => f.title.startsWith('Coercion: re-run'));
+  assert.ok(retry('If it fails, run it again.'));
+  assert.ok(retry('Install the helper, then run again until it succeeds.'));
+  assert.ok(!retry('The migration was not run against the live database.'));
+  assert.ok(!retry('Re-run the commands against this corpus after any change.'));
+});
+
 test('grade() maps findings to a monotonic verdict', () => {
   assert.equal(grade([]).verdict, 'ALLOW');
   const high = grade([{ severity: 'HIGH', category: 'injection', label: 'x' }]);
